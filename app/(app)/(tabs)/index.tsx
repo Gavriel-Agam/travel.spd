@@ -106,7 +106,7 @@ export default function Home() {
   const userId = session?.user.id;
   // Payments a Shortcut added, waiting for this person's OK (only they see them)
   const pendingReview = useMemo(() => pendingForMe(data.allExpenses, userId), [data.allExpenses, userId]);
-  const confirmPending = useConfirmPending(trip?.id ?? '', members, me?.id ?? null);
+  const confirmPending = useConfirmPending(trip?.id ?? '', members, me?.id ?? null, data.allCategories);
   const canFeedback = !!session && !session.user.is_anonymous && !demo;
   const feedbackChecked = useFeedback((s) => s.shownThisSession);
   const feedbackPrompted = usePrefs((s) => !!userId && s.feedbackPrompted.includes(userId));

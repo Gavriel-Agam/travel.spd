@@ -32,6 +32,7 @@ import {
   type RateDirection,
 } from '@/lib/money';
 import { rememberSplit, resolveLastUsed } from '@/lib/lastSplit';
+import { pendingCategory } from '@/lib/pendingReview';
 import { payerOrder, previewShares, toSplitEntries, validateSplit, type SplitConfig, type SplitType } from '@/lib/split';
 import { dayKey } from '@/lib/stats';
 import { blockedInDemo } from '@/lib/demoPrompt';
@@ -102,7 +103,10 @@ export function ExpenseForm({ existing }: { existing?: Expense }) {
   const [currency, setCurrency] = useState(existing?.currency ?? lastCurrency ?? trip?.default_currency ?? 'THB');
   const [amountText, setAmountText] = useState(existing ? groupThousands(minorToInput(existing.amount_minor, existing.currency)) : '');
   const [amountFocused, setAmountFocused] = useState(false);
-  const [categoryId, setCategoryId] = useState<string | null>(existing?.category_id ?? null);
+  const [categoryId, setCategoryId] = useState<string | null>(() =>
+    // A pending card payment still on Other opens with the category matched from its business name
+    existing?.review_status === 'pending_review' ? pendingCategory(existing, allCategories) : existing?.category_id ?? null,
+  );
   const [taxFree, setTaxFree] = useState(existing?.tax_free ?? false);
   // Where the expense was (a country): picked, else the default below
   const [countryPick, setCountryPick] = useState<string | null>(existing ? existing.vat_country ?? null : null);
@@ -422,7 +426,7 @@ export function ExpenseForm({ existing }: { existing?: Expense }) {
     };
     const done = () => {
       remember();
-      if (existing?.merchant && categoryId) learnMerchantCategory(existing.merchant, categoryId);
+      if (existing?.merchant && categoryId) learnMerchantCategory(existing.merchant, categoryId, allCategories);
       // Saved for real: an older offline edit of this expense must not be sent later
       if (existing) useOutbox.getState().remove(editKey(existing.id));
       if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});

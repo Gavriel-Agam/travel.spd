@@ -3,7 +3,8 @@
 import type { SaveExpenseInput } from '@/api/queries';
 import type { Expense } from '@/types/db';
 import { inputFromExpense } from './expenseOrder';
-import { toSplitEntries, type SplitConfig, type SplitType } from './split';
+import { guessCategory, isDefaultCategory, type GuessCategory } from './merchantCategory';
+import { sharesFromEntries, toSplitEntries, type SplitConfig, type SplitType } from './split';
 
 /**
  * Waiting for a tap (a Shortcut payment, a voice expense with no payer yet):
@@ -24,14 +25,46 @@ export function pendingForMe(expenses: readonly Expense[], userId: string | null
     .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
 }
 
-/** The edit that confirms it, with the payer and split chosen for it (lib/lastSplit `resolveLastUsed`). */
-export function confirmInput(e: Expense, use: { payerId: string | null; splitType: SplitType; split: SplitConfig }): SaveExpenseInput {
+/**
+ * The category a pending payment is confirmed (or its Edit opens) with: its own
+ * when it has one, else one matched from the business name (lib/merchantCategory),
+ * else Other.
+ */
+export function pendingCategory(e: Pick<Expense, 'category_id' | 'merchant' | 'description'>, categories: readonly GuessCategory[]): string | null {
+  if (!isDefaultCategory(e.category_id, categories)) return e.category_id;
+  return guessCategory([e.merchant, e.description].filter(Boolean).join(' '), categories) ?? e.category_id;
+}
+
+/** The edit that confirms it, with the payer and split chosen for it (lib/lastSplit `resolveLastUsed`) and its category. */
+export function confirmInput(
+  e: Expense,
+  use: { payerId: string | null; splitType: SplitType; split: SplitConfig },
+  categoryId: string | null = e.category_id,
+): SaveExpenseInput {
   return {
     ...inputFromExpense(e),
+    category_id: categoryId,
     paid_by_member_id: use.payerId,
     split_type: use.splitType,
     splits: toSplitEntries(use.split, use.payerId),
     review_status: 'confirmed',
+  };
+}
+
+/**
+ * The confirmed expense as the server will store it (same payer, split rows
+ * and category), shown at once after Approve: the list never shows the
+ * pending item's old split for a moment and then drops it.
+ */
+export function confirmedPreview(e: Expense, input: SaveExpenseInput): Expense {
+  const shares = sharesFromEntries(input.split_type as SplitType, input.splits, input.paid_by_member_id, e.amount_ils_minor);
+  return {
+    ...e,
+    category_id: input.category_id,
+    paid_by_member_id: input.paid_by_member_id,
+    split_type: input.split_type as SplitType,
+    review_status: 'confirmed',
+    expense_splits: shares.map((s) => ({ expense_id: e.id, member_id: s.memberId, weight: '1', share_pct: null, share_original_minor: null, share_ils_minor: s.share })),
   };
 }
 

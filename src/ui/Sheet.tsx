@@ -58,6 +58,7 @@ export function Sheet({
   visible,
   onClose,
   title,
+  titleAccessory,
   children,
   height,
   scroll = true,
@@ -66,6 +67,8 @@ export function Sheet({
   visible: boolean;
   onClose: () => void;
   title?: string;
+  /** Shown right after the title (e.g. an ⓘ). */
+  titleAccessory?: ReactNode;
   children: ReactNode;
   height?: number | `${number}%`;
   /** Scroll content taller than the sheet. Off for sheets that hold their own list (use SheetScrollView) or drag gestures. */
@@ -170,9 +173,12 @@ export function Sheet({
               <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: c.border }} />
             </View>
             {title ? (
-              <Text variant="h2" center accessibilityRole="header" style={{ paddingVertical: space.md }}>
-                {title}
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: space.md }}>
+                <Text variant="h2" center accessibilityRole="header">
+                  {title}
+                </Text>
+                {titleAccessory}
+              </View>
             ) : null}
           </View>
           <ScrollTop.Provider value={(y) => (live.current.scrollY = y)}>

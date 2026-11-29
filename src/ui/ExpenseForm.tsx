@@ -1081,7 +1081,18 @@ export function ExpenseForm({ existing }: { existing?: Expense }) {
       </View>
 
       {/* The trip's payment methods: reorder, edit, delete, or add one (and pick it) */}
-      <Sheet visible={addingPayment} onClose={() => setAddingPayment(false)} title={t('payment.moreTitle')}>
+      {/* Rows are dragged inside it, so only the handle and title pull the sheet down */}
+      <Sheet
+        visible={addingPayment}
+        onClose={() => setAddingPayment(false)}
+        title={t('payment.moreTitle')}
+        dragContent={false}
+        titleAccessory={
+          <InfoTip label={t('payment.infoA11y')}>
+            <Text>{t('payment.manageHint')}</Text>
+          </InfoTip>
+        }
+      >
         <View style={{ padding: space.lg }}>
           {trip ? (
             <PaymentMethodsEditor

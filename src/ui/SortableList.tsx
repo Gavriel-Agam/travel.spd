@@ -5,6 +5,7 @@ import { PanResponder, Platform, Pressable, View, type ViewStyle } from 'react-n
 import { useT } from '@/i18n';
 import { moveItem } from '@/lib/homeLayout';
 import { radius, space, useColors } from '@/theme';
+import { Collapse } from './Collapse';
 import { Dissolve } from './Dissolve';
 import { Text, tap } from './primitives';
 
@@ -20,6 +21,9 @@ export type SortableItem = {
   end?: ReactNode;
   /** The row turns to dust when this id starts dissolving (store/dissolve). */
   dissolveId?: string;
+  /** A panel that opens under the row (an accordion), e.g. its edit form; the row shows ▾ / ▴. */
+  below?: ReactNode;
+  open?: boolean;
 };
 
 const ROW = 56;
@@ -29,6 +33,8 @@ const STEP = ROW + GAP;
 /**
  * Drag rows by their handle to reorder (touch or mouse), or use the arrows.
  * Built on PanResponder so it behaves the same in Safari and in the native app.
+ * Rows sit one under the other; while one is dragged the others slide by
+ * transform. A row's `below` panel opens under it (closed while dragging).
  */
 export function SortableList({ items, onChange, arrows = true }: {
   items: SortableItem[];
@@ -76,7 +82,7 @@ export function SortableList({ items, onChange, arrows = true }: {
   };
 
   return (
-    <View style={{ height: n * STEP - GAP, position: 'relative' }}>
+    <View style={{ gap: GAP }}>
       {order.map((key, i) => {
         let top = i * STEP;
         if (drag) {
@@ -90,7 +96,8 @@ export function SortableList({ items, onChange, arrows = true }: {
           <SortableRow
             key={key}
             item={item}
-            top={top}
+            shift={top - i * STEP}
+            dragging={!!drag}
             active={drag?.key === key}
             first={i === 0}
             last={i === n - 1}
@@ -105,7 +112,8 @@ export function SortableList({ items, onChange, arrows = true }: {
 
 function SortableRow({
   item,
-  top,
+  shift,
+  dragging,
   active,
   first,
   last,
@@ -113,7 +121,9 @@ function SortableRow({
   handlers,
 }: {
   item: SortableItem;
-  top: number;
+  /** How far the row is moved from its place while something is dragged. */
+  shift: number;
+  dragging: boolean;
   active: boolean;
   first: boolean;
   last: boolean;
@@ -175,6 +185,7 @@ function SortableRow({
         disabled={!item.onPress}
         onPress={item.onPress}
         accessibilityRole={item.onPress ? 'button' : undefined}
+        accessibilityState={item.below !== undefined ? { expanded: !!item.open } : undefined}
         style={({ pressed }) => ({ flex: 1, height: ROW, flexDirection: 'row', alignItems: 'center', gap: space.sm, opacity: pressed ? 0.7 : 1 })}
       >
         <Text style={{ fontSize: 18 }}>{item.icon}</Text>
@@ -185,6 +196,12 @@ function SortableRow({
           <Text variant="caption" muted numberOfLines={1}>
             {item.sub}
           </Text>
+        ) : null}
+        {item.below !== undefined ? (
+          <>
+            <View style={{ flex: 1 }} />
+            <Ionicons name={item.open ? 'chevron-up' : 'chevron-down'} size={16} color={c.textMuted} />
+          </>
         ) : null}
       </Pressable>
       {item.end}
@@ -216,8 +233,9 @@ function SortableRow({
   );
 
   return (
-    <View style={{ position: 'absolute', top, start: 0, end: 0, height: ROW, zIndex: active ? 10 : 1 }}>
+    <View style={{ zIndex: active ? 10 : 1, transform: [{ translateY: shift }] }}>
       {item.dissolveId ? <Dissolve id={item.dissolveId}>{row}</Dissolve> : row}
+      {item.below !== undefined ? <Collapse open={!!item.open && !dragging}>{item.below}</Collapse> : null}
     </View>
   );
 }

@@ -15,8 +15,9 @@ import { uploadReceipt, useRates, useReceiptUrl, useSaveExpense, useTripChanges,
 import { useTripData } from '@/hooks/useTripData';
 import { useT } from '@/i18n';
 import { categoryLabel, nextCategoryOrder } from '@/lib/categories';
-import { BUILTIN_PAYMENTS, cleanPaymentName, lastPaymentFor, MAX_CUSTOM_PAYMENTS, PAYMENT_NAME_MAX, paymentIcon, paymentLabel } from '@/lib/payments';
+import { activePayments, lastPaymentFor, paymentEntries, reorderPayments } from '@/lib/payments';
 import { PaymentRow } from './PaymentRow';
+import { PaymentMethodsEditor } from './PaymentMethodsEditor';
 import { getCurrency, HOME_CURRENCY } from '@/lib/currencies';
 import { formatAmountTyping, groupThousands } from '@/lib/amountInput';
 import {
@@ -72,9 +73,11 @@ export function ExpenseForm({ existing }: { existing?: Expense }) {
   const { width } = useWindowDimensions();
   const { trip, members, categories, allCategories, me, memberById } = useTripData();
   const save = useSaveExpense(trip?.id ?? '');
-  // Category order and the trip's own payment methods: shown at once, sent when there is a connection
+  // Category order and the trip's payment methods: shown at once, sent when there is a connection
   const changes = useTripChanges(trip?.id ?? '');
   const customPayments = trip?.payment_methods ?? [];
+  const paymentList = paymentEntries(trip);
+  const offeredPayments = activePayments(paymentList).map((e) => e.key);
   const queryClient = useQueryClient();
   const lastCurrency = usePrefs((s) => (trip ? s.lastCurrency[trip.id] : undefined));
   const noteCurrencyUsed = usePrefs((s) => s.noteCurrencyUsed);
@@ -82,7 +85,7 @@ export function ExpenseForm({ existing }: { existing?: Expense }) {
   const lastCountry = usePrefs((s) => (trip ? s.lastCountry[trip.id] : undefined)) ?? null;
   const noteCountryUsed = usePrefs((s) => s.noteCountryUsed);
   // A new expense starts with the payment method used last (in this trip, else the last one anywhere that this trip offers)
-  const lastPayment = usePrefs((s) => (trip ? lastPaymentFor(s.lastPayment, s.lastPaymentAny, trip.id, customPayments) : null));
+  const lastPayment = usePrefs((s) => (trip ? lastPaymentFor(s.lastPayment, s.lastPaymentAny, trip.id, customPayments, offeredPayments) : null));
   const cachedRates = usePrefs((s) => s.rates);
   // Who paid the last expense saved in this trip: a new expense starts with it
   const lastPayer = usePrefs((s) => (trip ? s.lastPayer[trip.id] : undefined));
@@ -139,12 +142,8 @@ export function ExpenseForm({ existing }: { existing?: Expense }) {
   }, [detailsOpen]);
   // A category chip is being dragged: the form stops scrolling meanwhile
   const [draggingChip, setDraggingChip] = useState(false);
-  // Adding the trip's own payment method
+  // Managing the trip's payment methods (the "+" next to them)
   const [addingPayment, setAddingPayment] = useState(false);
-  // The methods that didn't fit on the form's single line (offered in the sheet)
-  const [morePayments, setMorePayments] = useState<string[]>([]);
-  const [newPayment, setNewPayment] = useState('');
-  const [paymentError, setPaymentError] = useState<string | null>(null);
   const [pickCurrency, setPickCurrency] = useState(false);
   const [rateMode, setRateMode] = useState<RateMode>(existing ? (existing.fx_is_manual ? 'manual' : 'stored') : 'auto');
   const [manualRate, setManualRate] = useState(existing?.fx_is_manual ? trimRate(existing.fx_rate) : '');
@@ -486,21 +485,11 @@ export function ExpenseForm({ existing }: { existing?: Expense }) {
   }
 
   // ---------------------------------------------------------------- payment methods
-  function addPayment() {
-    const name = cleanPaymentName(newPayment, customPayments, t);
-    if (!name) return setPaymentError(newPayment.trim() ? t('payment.addInvalid') : null);
-    if (customPayments.length >= MAX_CUSTOM_PAYMENTS) return setPaymentError(t('payment.addLimit', { count: MAX_CUSTOM_PAYMENTS }));
-    // Shared with the trip (shows at once; sent when there is a connection) and chosen for this expense
-    changes.setPaymentMethods([...customPayments, name]);
-    setPaymentMethod(name);
-    setNewPayment('');
-    setPaymentError(null);
-    setAddingPayment(false);
-  }
-  async function removePayment(name: string) {
-    const ok = await confirmDialog(t('payment.removeConfirm', { name }), t('payment.removeBody'), t('common.delete'), t('common.cancel'), true);
-    if (!ok) return;
-    changes.setPaymentMethods(customPayments.filter((n) => n !== name));
+  /** Picks a method; on a new expense, one with its own currency switches the amount to it. */
+  function pickPayment(key: string | null) {
+    setPaymentMethod(key);
+    const cur = key ? paymentList.find((e) => e.key === key)?.currency : null;
+    if (!existing && cur && cur !== currency) changeCurrency(cur);
   }
 
   if (!trip) return null;
@@ -539,12 +528,8 @@ export function ExpenseForm({ existing }: { existing?: Expense }) {
   ]
     .filter(Boolean)
     .join(' · ');
-  // Payment chips: built-ins, the trip's own, and an older expense's method that is no longer listed
-  const paymentKeys: string[] = [
-    ...BUILTIN_PAYMENTS.map((p) => p.key),
-    ...customPayments,
-    ...(paymentMethod && !BUILTIN_PAYMENTS.some((p) => p.key === paymentMethod) && !customPayments.includes(paymentMethod) ? [paymentMethod] : []),
-  ];
+  // Payment chips: the trip's methods in its order, and an older expense's method that is no longer listed
+  const paymentKeys: string[] = [...offeredPayments, ...(paymentMethod && !offeredPayments.includes(paymentMethod) ? [paymentMethod] : [])];
   // Under the amount: the rate, plus a short tag only when it matters
   // (typed by hand, from another day, saved copy while offline)
   const shortDate = (d: string) => d.slice(8, 10) + '.' + d.slice(5, 7);
@@ -761,14 +746,12 @@ export function ExpenseForm({ existing }: { existing?: Expense }) {
           <SectionTitle icon="card-outline" title={t('form.paymentMethod')} />
           <PaymentRow
             keys={paymentKeys}
+            entries={paymentList}
             selected={paymentMethod}
-            onSelect={setPaymentMethod}
-            onMore={(hidden) => {
-              setMorePayments(hidden);
-              setPaymentError(null);
-              setNewPayment('');
-              setAddingPayment(true);
-            }}
+            onSelect={pickPayment}
+            onReorder={(keys) => changes.setPaymentConfig(reorderPayments(paymentList, keys))}
+            onDragging={setDraggingChip}
+            onMore={() => setAddingPayment(true)}
           />
         </View>
 
@@ -1097,63 +1080,18 @@ export function ExpenseForm({ existing }: { existing?: Expense }) {
         <Button title={busy ? t('form.saving') : t('common.save')} onPress={() => submit()} loading={busy} disabled={amountMinor == null || !effectiveRate} />
       </View>
 
-      {/* The trip's own payment methods: add one (and pick it), or remove one */}
-      <Sheet visible={addingPayment} onClose={() => setAddingPayment(false)} title={morePayments.length ? t('payment.moreTitle') : t('payment.addTitle')}>
-        <View style={{ padding: space.lg, gap: space.md }}>
-          {morePayments.length ? (
-            <View style={{ gap: space.sm }}>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-                {morePayments.map((key) => (
-                  <Chip
-                    key={key}
-                    size="lg"
-                    icon={paymentIcon(key)}
-                    label={paymentLabel(key, t)}
-                    selected={paymentMethod === key}
-                    onPress={() => {
-                      setPaymentMethod(key);
-                      setAddingPayment(false);
-                    }}
-                  />
-                ))}
-              </View>
-              <Text variant="label" muted style={{ marginTop: space.sm }}>
-                {t('payment.addNew')}
-              </Text>
-            </View>
-          ) : null}
-          <Field
-            label={t('payment.addLabel')}
-            value={newPayment}
-            onChangeText={(v) => {
-              setNewPayment(v);
-              setPaymentError(null);
-            }}
-            placeholder={t('payment.addPlaceholder')}
-            maxLength={PAYMENT_NAME_MAX}
-            autoFocus={!morePayments.length}
-            returnKeyType="done"
-            onSubmitEditing={addPayment}
-            error={paymentError}
-          />
-          <Button title={t('payment.addSave')} icon="add" onPress={addPayment} disabled={!newPayment.trim()} />
-          {customPayments.length > 0 ? (
-            <View style={{ gap: space.sm }}>
-              <Text variant="label" muted>
-                {t('payment.yours')}
-              </Text>
-              {customPayments.map((name) => (
-                <Row key={name} gap={space.sm} style={{ backgroundColor: c.cardAlt, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: 10 }}>
-                  <Text style={{ flex: 1, fontWeight: '600' }} numberOfLines={1}>
-                    {name}
-                  </Text>
-                  <IconButton name="trash-outline" color={c.danger} onPress={() => removePayment(name)} label={t('common.delete')} />
-                </Row>
-              ))}
-              <Text variant="caption" muted>
-                {t('payment.removeHint')}
-              </Text>
-            </View>
+      {/* The trip's payment methods: reorder, edit, delete, or add one (and pick it) */}
+      <Sheet visible={addingPayment} onClose={() => setAddingPayment(false)} title={t('payment.moreTitle')}>
+        <View style={{ padding: space.lg }}>
+          {trip ? (
+            <PaymentMethodsEditor
+              trip={trip}
+              addTitle={t('payment.addSave')}
+              onAdded={(key) => {
+                pickPayment(key);
+                setAddingPayment(false);
+              }}
+            />
           ) : null}
         </View>
       </Sheet>

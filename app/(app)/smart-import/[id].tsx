@@ -12,7 +12,7 @@ import { getCurrency, HOME_CURRENCY } from '@/lib/currencies';
 import { rememberSplit } from '@/lib/lastSplit';
 import { formatMoney, parseAmount } from '@/lib/money';
 import { goBack } from '@/lib/nav';
-import { lastPaymentFor, paymentLabel } from '@/lib/payments';
+import { activePayments, lastPaymentFor, paymentEntries, paymentLabel } from '@/lib/payments';
 import type { Booking } from '@/lib/booking';
 import { draftHome, draftToSaveInput, enrichCandidates, type SmartDraft } from '@/lib/smartImport';
 import { payerOrder } from '@/lib/split';
@@ -79,7 +79,7 @@ export default function SmartImportReview() {
   const rec = useSmartImports((s) => s.records.find((r) => r.id === id));
   const lastPayer = usePrefs((s) => (trip ? s.lastPayer[trip.id] : undefined));
   const lastSplit = usePrefs((s) => (trip ? s.lastSplit[trip.id] : undefined));
-  const lastPayment = usePrefs((s) => (trip ? lastPaymentFor(s.lastPayment, s.lastPaymentAny, trip.id, trip.payment_methods ?? []) : null));
+  const lastPayment = usePrefs((s) => (trip ? lastPaymentFor(s.lastPayment, s.lastPaymentAny, trip.id, trip.payment_methods ?? [], activePayments(paymentEntries(trip)).map((e) => e.key)) : null));
   const cachedRates = usePrefs((s) => s.rates);
   const noteLastUsed = usePrefs((s) => s.noteLastUsed);
 
@@ -449,7 +449,7 @@ function DraftCard({
           {/* The payment method of the last expense saved (like a new expense in the form) */}
           {paymentMethod || (home && home.feePct > 0) ? (
             <Text variant="caption" muted>
-              {[paymentMethod ? paymentLabel(paymentMethod, t) : null, home && home.feePct > 0 ? t('smartImport.fee', { pct: home.feePct }) : null].filter(Boolean).join(' · ')}
+              {[paymentMethod ? paymentLabel(paymentMethod, t, paymentEntries(trip)) : null, home && home.feePct > 0 ? t('smartImport.fee', { pct: home.feePct }) : null].filter(Boolean).join(' · ')}
             </Text>
           ) : null}
         </View>

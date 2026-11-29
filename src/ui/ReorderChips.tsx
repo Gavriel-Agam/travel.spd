@@ -20,13 +20,15 @@ const web = Platform.OS === 'web';
  * the chips keep working as a picker. Chips should pass `onLongPress` (a no-op
  * is enough) so the hold that lifts them doesn't also count as a tap.
  */
-export function ReorderChips({ items, onReorder, onDragging, columns }: {
+export function ReorderChips({ items, onReorder, onDragging, columns, trailing }: {
   items: ChipItem[];
   onReorder: (keys: string[]) => void;
   /** While a chip is held: the screen should stop scrolling. */
   onDragging?: (dragging: boolean) => void;
   /** Equal-width tiles, this many per line, filling the whole width (default: chips as wide as their text). */
   columns?: number;
+  /** Shown after the chips, on the same lines, and not draggable (e.g. a "+" button). */
+  trailing?: ReactNode;
 }) {
   const c = useColors();
   const { hover, props: hoverProps } = useHoverKey();
@@ -192,6 +194,7 @@ export function ReorderChips({ items, onReorder, onDragging, columns }: {
           </View>
         );
       })}
+      {trailing}
       {bar ? (
         <View
           pointerEvents="none"

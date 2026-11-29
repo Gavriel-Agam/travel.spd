@@ -14,7 +14,7 @@ import { useT } from '@/i18n';
 import { categoryLabel, UNCATEGORIZED } from '@/lib/categories';
 import { getCurrency, HOME_CURRENCY } from '@/lib/currencies';
 import { formatMoney, invertRate, trimRate } from '@/lib/money';
-import { paymentLabel } from '@/lib/payments';
+import { paymentEntries, paymentLabel } from '@/lib/payments';
 import { rateSourceName } from '@/lib/rateLabels';
 import { estimateRefund } from '@/lib/taxFree';
 import { countryFlag, countryName } from '@/lib/countries';
@@ -137,7 +137,7 @@ export default function ExpenseDetails() {
         {e.payment_method ? (
           <>
             <Divider />
-            <Line label={t('form.paymentMethod')} value={paymentLabel(e.payment_method, t)} />
+            <Line label={t('form.paymentMethod')} value={paymentLabel(e.payment_method, t, paymentEntries(trip))} />
           </>
         ) : null}
         {e.merchant && e.merchant !== e.description ? (

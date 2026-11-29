@@ -27,13 +27,16 @@ import { radius, space, useColors } from '@/theme';
 import type { Trip } from '@/types/db';
 import { Collapse } from './Collapse';
 import { SortableList } from './SortableList';
-import { Button, Chip, Field, IconButton, Text, tap } from './primitives';
+import { Button, Chip, Field, hitArea, Text, tap } from './primitives';
 
 const dustId = (key: string) => `payment:${key}`;
 /** The add row's own key for the open panel. */
 const NEW = '\u0000new';
 // Same height as the method rows (SortableList)
 const ROW = 56;
+/** The icon picker: this many equal cells a line, this much space around each. */
+const ICON_COLS = 6;
+const CELL_PAD = 3;
 
 /**
  * The trip's payment methods: drag ⋮⋮ to reorder, tap a row to open its edit
@@ -45,8 +48,8 @@ const ROW = 56;
  */
 export function PaymentMethodsEditor({ trip, onAdded, addTitle }: {
   trip: Trip;
-  /** A method was added (the form picks it). */
-  onAdded?: (key: string) => void;
+  /** A method was added (the form picks it), with the currency chosen for it. */
+  onAdded?: (key: string, currency: string | null) => void;
   /** The add button's text (the form: "add and pick"). */
   addTitle?: string;
 }) {
@@ -66,8 +69,6 @@ export function PaymentMethodsEditor({ trip, onAdded, addTitle }: {
   const [icon, setIcon] = useState('');
   const [currency, setCurrency] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
-  const [newName, setNewName] = useState('');
-  const [addError, setAddError] = useState<string | null>(null);
 
   const commit = (next: PaymentEntry[]) => {
     if (blockedInDemo(qc)) return false;
@@ -75,12 +76,14 @@ export function PaymentMethodsEditor({ trip, onAdded, addTitle }: {
     return true;
   };
 
+  /** Opens a row's panel (or the add row's, empty), or closes it when it is open. */
   function toggle(key: string) {
     if (open === key) return setOpen(null);
     setOpen(key);
-    setName(paymentLabel(key, t, entries));
-    setIcon(paymentIcon(key, entries));
-    setCurrency(entries.find((e) => e.key === key)?.currency ?? null);
+    const isNew = key === NEW;
+    setName(isNew ? '' : paymentLabel(key, t, entries));
+    setIcon(isNew ? paymentIcon(NEW) : paymentIcon(key, entries));
+    setCurrency(isNew ? null : entries.find((e) => e.key === key)?.currency ?? null);
     setNameError(null);
   }
 
@@ -97,17 +100,20 @@ export function PaymentMethodsEditor({ trip, onAdded, addTitle }: {
   }
 
   function add() {
-    const res = addPaymentEntry(entries, newName, t);
+    const res = addPaymentEntry(entries, name, t);
     if (!res) {
       const own = active.filter((e) => !isBuiltinPayment(e.key)).length;
-      return setAddError(own >= MAX_CUSTOM_PAYMENTS ? t('payment.addLimit', { count: MAX_CUSTOM_PAYMENTS }) : newName.trim() ? t('payment.addInvalid') : null);
+      return setNameError(own >= MAX_CUSTOM_PAYMENTS ? t('payment.addLimit', { count: MAX_CUSTOM_PAYMENTS }) : name.trim() ? t('payment.addInvalid') : t('payment.nameRequired'));
     }
-    if (!commit(res.entries)) return;
-    setNewName('');
-    setAddError(null);
+    // With the icon and currency chosen in the same panel (a returning one keeps its name)
+    const shown = paymentLabel(res.key, t, res.entries);
+    if (!commit(editPaymentEntry(res.entries, res.key, { name: shown, icon, currency }, t))) return;
     setOpen(null);
-    onAdded?.(res.key);
+    onAdded?.(res.key, currency);
   }
+
+  // Icons offered: the method's own default first, then the common ones
+  const iconChoices = (key: string) => [...new Set([paymentIcon(key === NEW ? '' : key), ...PAYMENT_ICONS])].slice(0, ICON_COLS * 2);
 
   // Currencies offered for a method: none, the trip's, shekel, dollar, euro (and the one it has)
   const currencyChoices = (key: string) => {
@@ -115,67 +121,96 @@ export function PaymentMethodsEditor({ trip, onAdded, addTitle }: {
     return [...new Set([trip.default_currency, HOME_CURRENCY, 'USD', 'EUR', ...(has ? [has] : [])])];
   };
 
-  // The edit panel under a method's row
-  const panel = (key: string) => (
-    <View style={{ gap: space.md, paddingTop: space.md, paddingBottom: space.sm, paddingHorizontal: space.xs }}>
-      <Field
-        label={t('payment.addLabel')}
-        value={name}
-        onChangeText={(v) => {
-          setName(v);
-          setNameError(null);
+  // One panel for editing a row and for adding: name, icon, currency, Save / Cancel.
+  // Raised like the app's open dropdowns (card surface, border, shadow).
+  const panel = (key: string) => {
+    const isNew = key === NEW;
+    const save = () => (isNew ? add() : saveEdit(key));
+    return (
+      <View
+        style={{
+          marginTop: 6,
+          padding: space.md,
+          gap: space.md,
+          backgroundColor: c.card,
+          borderRadius: radius.lg,
+          borderWidth: 1,
+          borderColor: c.border,
+          shadowColor: '#000',
+          shadowOpacity: 0.12,
+          shadowRadius: 12,
+          shadowOffset: { width: 0, height: 4 },
+          elevation: 4,
         }}
-        maxLength={PAYMENT_NAME_MAX}
-        returnKeyType="done"
-        onSubmitEditing={() => saveEdit(key)}
-        error={nameError}
-      />
-      <View style={{ gap: space.sm }}>
-        <Text variant="label" muted>
-          {t('payment.icon')}
-        </Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-          {[...new Set([paymentIcon(key), ...PAYMENT_ICONS])].map((em) => (
-            <Pressable
-              key={em}
-              accessibilityRole="button"
-              accessibilityLabel={em}
-              accessibilityState={{ selected: icon === em }}
-              onPress={() => {
-                tap();
-                setIcon(em);
-              }}
-              style={({ pressed }) => ({
-                width: 44,
-                height: 44,
-                borderRadius: 12,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: icon === em ? c.primarySoft : c.cardAlt,
-                borderWidth: 1.5,
-                borderColor: icon === em ? c.primary : 'transparent',
-                opacity: pressed ? 0.75 : 1,
-              })}
-            >
-              <Text style={{ fontSize: 22 }}>{em}</Text>
-            </Pressable>
-          ))}
+      >
+        <Field
+          label={t('payment.addLabel')}
+          value={name}
+          onChangeText={(v) => {
+            setName(v);
+            setNameError(null);
+          }}
+          placeholder={isNew ? t('payment.addPlaceholder') : undefined}
+          maxLength={PAYMENT_NAME_MAX}
+          autoFocus={isNew}
+          returnKeyType="done"
+          onSubmitEditing={save}
+          error={nameError}
+        />
+        <View style={{ gap: space.sm }}>
+          <Text variant="label" muted>
+            {t('payment.icon')}
+          </Text>
+          {/* Equal square cells, ICON_COLS a line, edge to edge (left-aligned in both languages) */}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', direction: 'ltr', marginHorizontal: -CELL_PAD } as object}>
+            {iconChoices(key).map((em) => {
+              const on = icon === em;
+              return (
+                <View key={em} style={{ width: `${100 / ICON_COLS}%`, padding: CELL_PAD }}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={em}
+                    accessibilityState={{ selected: on }}
+                    onPress={() => {
+                      tap();
+                      setIcon(em);
+                    }}
+                    style={({ pressed }) => ({
+                      aspectRatio: 1,
+                      borderRadius: 12,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: on ? c.primarySoft : c.cardAlt,
+                      borderWidth: 1.5,
+                      borderColor: on ? c.primary : 'transparent',
+                      opacity: pressed ? 0.75 : 1,
+                    })}
+                  >
+                    <Text style={{ fontSize: 22, lineHeight: 28 }}>{em}</Text>
+                  </Pressable>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+        <View style={{ gap: space.sm }}>
+          <Text variant="label" muted>
+            {t('payment.currency')}
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+            <Chip label={t('payment.currencyNone')} selected={!currency} onPress={() => setCurrency(null)} />
+            {currencyChoices(key).map((code) => (
+              <Chip key={code} label={code} selected={currency === code} onPress={() => setCurrency(code)} />
+            ))}
+          </View>
+        </View>
+        <View style={{ gap: space.sm }}>
+          <Button title={isNew ? addTitle ?? t('payment.add') : t('common.save')} icon={isNew ? 'add' : undefined} onPress={save} disabled={isNew && !name.trim()} />
+          <Button title={t('common.cancel')} variant="secondary" onPress={() => setOpen(null)} />
         </View>
       </View>
-      <View style={{ gap: space.sm }}>
-        <Text variant="label" muted>
-          {t('payment.currency')}
-        </Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-          <Chip label={t('payment.currencyNone')} selected={!currency} onPress={() => setCurrency(null)} />
-          {currencyChoices(key).map((code) => (
-            <Chip key={code} label={code} selected={currency === code} onPress={() => setCurrency(code)} />
-          ))}
-        </View>
-      </View>
-      <Button title={t('common.save')} onPress={() => saveEdit(key)} />
-    </View>
-  );
+    );
+  };
 
   const adding = open === NEW;
 
@@ -193,33 +228,42 @@ export function PaymentMethodsEditor({ trip, onAdded, addTitle }: {
             dissolveId: dustId(e.key),
             open: open === e.key,
             below: panel(e.key),
-            end: <IconButton name="trash-outline" color={c.danger} onPress={() => remove(e.key)} label={t('payment.deleteA11y', { name: paymentLabel(e.key, t, entries) })} />,
+            // Set in from the row's edge, like the delete icons in Settings' lists
+            end: (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('payment.deleteA11y', { name: paymentLabel(e.key, t, entries) })}
+                onPress={() => remove(e.key)}
+                style={[hitArea(18), { marginStart: space.xs, marginEnd: space.sm }]}
+              >
+                <Ionicons name="trash-outline" size={18} color={c.danger} />
+              </Pressable>
+            ),
           }))}
           onChange={(keys) => commit(reorderPayments(live.current, keys))}
         />
       ) : null}
 
-      {/* Add: a faint dashed row like the ones above; opens its field in place */}
+      {/* Add: a faint dashed row like the ones above; opens the same panel in place */}
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: adding }}
         onPress={() => {
           tap();
-          setAddError(null);
-          setOpen(adding ? null : NEW);
+          toggle(NEW);
         }}
         style={({ pressed }) => ({
           height: ROW,
           borderRadius: radius.md,
           borderWidth: 1.5,
           borderStyle: 'dashed',
-          borderColor: c.border,
-          backgroundColor: Platform.OS === 'web' ? 'rgba(127,127,127,0.04)' : 'transparent',
+          borderColor: c.textMuted,
+          backgroundColor: Platform.OS === 'web' ? 'rgba(127,127,127,0.05)' : 'transparent',
           flexDirection: 'row',
           alignItems: 'center',
           gap: space.sm,
           paddingHorizontal: space.sm,
-          opacity: pressed ? 0.6 : 0.85,
+          opacity: pressed ? 0.6 : 0.9,
         })}
       >
         <View style={{ width: 40, alignItems: 'center' }}>
@@ -228,29 +272,8 @@ export function PaymentMethodsEditor({ trip, onAdded, addTitle }: {
         <Text muted style={{ flex: 1, fontWeight: '600' }}>
           {t('payment.addNew')}
         </Text>
-        <Ionicons name={adding ? 'chevron-up' : 'chevron-down'} size={16} color={c.textMuted} style={{ marginEnd: space.sm }} />
       </Pressable>
-      <Collapse open={adding}>
-        <View style={{ gap: space.md, paddingTop: space.xs, paddingHorizontal: space.xs }}>
-          {adding ? (
-            <Field
-              label={t('payment.addLabel')}
-              value={newName}
-              onChangeText={(v) => {
-                setNewName(v);
-                setAddError(null);
-              }}
-              placeholder={t('payment.addPlaceholder')}
-              maxLength={PAYMENT_NAME_MAX}
-              autoFocus
-              returnKeyType="done"
-              onSubmitEditing={add}
-              error={addError}
-            />
-          ) : null}
-          <Button title={addTitle ?? t('payment.add')} icon="add" onPress={add} disabled={!newName.trim()} />
-        </View>
-      </Collapse>
+      <Collapse open={adding}>{panel(NEW)}</Collapse>
     </View>
   );
 }

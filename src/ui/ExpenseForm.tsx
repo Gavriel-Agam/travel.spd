@@ -486,9 +486,10 @@ export function ExpenseForm({ existing }: { existing?: Expense }) {
 
   // ---------------------------------------------------------------- payment methods
   /** Picks a method; on a new expense, one with its own currency switches the amount to it. */
-  function pickPayment(key: string | null) {
+  function pickPayment(key: string | null, knownCurrency?: string | null) {
     setPaymentMethod(key);
-    const cur = key ? paymentList.find((e) => e.key === key)?.currency : null;
+    // A method added this moment isn't in the trip's list yet: its currency comes with it
+    const cur = knownCurrency !== undefined ? knownCurrency : key ? paymentList.find((e) => e.key === key)?.currency : null;
     if (!existing && cur && cur !== currency) changeCurrency(cur);
   }
 
@@ -1098,8 +1099,8 @@ export function ExpenseForm({ existing }: { existing?: Expense }) {
             <PaymentMethodsEditor
               trip={trip}
               addTitle={t('payment.addSave')}
-              onAdded={(key) => {
-                pickPayment(key);
+              onAdded={(key, cur) => {
+                pickPayment(key, cur);
                 setAddingPayment(false);
               }}
             />

@@ -20,6 +20,9 @@ export function learnMerchantCategory(merchant: string | null | undefined, categ
   });
 }
 
+/** Approvals on their way to the server, by expense id (lib/pendingReview `withConfirming`). */
+export const confirming = new Map<string, { version: number; row: Expense }>();
+
 /**
  * One-tap Approve from Home, with the payer and split last saved in this trip
  * (lib/lastSplit; none yet, or alone in the trip: personal to the payer), and
@@ -34,17 +37,26 @@ export function useConfirmPending(tripId: string, members: readonly Member[], me
     const ids = members.map((m) => m.id);
     const use = resolveLastUsed({ paidBy: e.paid_by_member_id, lastPayer: prefs.lastPayer[tripId], last: prefs.lastUsedSplit[tripId], legacy: prefs.lastSplit[tripId] }, ids, meId);
     const input = confirmInput(e, use, pendingCategory(e, categories));
-    // Out of the inbox at once, with the payer, split and category it is saved with
-    qc.setQueryData<Expense[]>(keys.expenses(tripId), (list) => list?.map((x) => (x.id === e.id ? confirmedPreview(x, input) : x)));
+    // Out of the inbox at once, with the payer, split and category it is saved with.
+    // A fetch already under way would bring back the pending row: stop it, and
+    // keep the confirmed row over any list fetched before the save lands.
+    const row = confirmedPreview(e, input);
+    void qc.cancelQueries({ queryKey: keys.expenses(tripId) });
+    qc.setQueryData<Expense[]>(keys.expenses(tripId), (list) => list?.map((x) => (x.id === e.id ? row : x)));
     learnMerchantCategory(e.merchant, input.category_id, categories);
     const queue = () =>
       useOutbox.getState().queueUpdate({ expenseId: e.id, expectedVersion: e.version, tripId, createdBy: userId ?? '', queuedAt: new Date().toISOString(), payload: input });
     if (!onlineManager.isOnline()) return queue();
+    confirming.set(e.id, { version: e.version, row });
     supabase
       .rpc('save_expense', { p_expense: { ...input, id: e.id }, p_expected_version: e.version })
       .then(({ error }) => {
         if (error && errorCode(error) === 'network') queue();
       })
-      .then(() => qc.invalidateQueries({ queryKey: keys.expenses(tripId) }));
+      .then(() => {
+        // Queued offline: the outbox shows it from here; refused: the pending row comes back
+        confirming.delete(e.id);
+        return qc.invalidateQueries({ queryKey: keys.expenses(tripId) });
+      });
   };
 }

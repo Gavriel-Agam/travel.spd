@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { guessCategory, isDefaultCategory, type GuessCategory } from '../merchantCategory';
-import { confirmedPreview, confirmInput, pendingCategory } from '../pendingReview';
+import { confirmedPreview, confirmInput, pendingCategory, withConfirming, withPendingCategories } from '../pendingReview';
 import type { Expense } from '@/types/db';
 
 const builtIns: GuessCategory[] = ['accommodation', 'restaurants', 'street_food', 'transportation', 'flights', 'shopping', 'activities', 'nightlife', 'groceries', 'health', 'other'].map((k) => ({
@@ -100,5 +100,22 @@ describe('pending Approve', () => {
     const shown = confirmedPreview(pending, input);
     expect(shown.paid_by_member_id).toBe('dan');
     expect(shown.expense_splits.reduce((a, s) => a + s.share_ils_minor, 0)).toBe(1000);
+  });
+});
+
+describe('pending rows in the lists', () => {
+  it('a pending payment on Other shows its matched category; confirmed ones are left alone', () => {
+    const confirmed = { ...pending, id: 'e2', review_status: 'confirmed' } as Expense;
+    const [p, c] = withPendingCategories([pending, confirmed], [...builtIns, coffee]);
+    expect(p.category_id).toBe('my-coffee');
+    expect(c.category_id).toBe('other');
+  });
+  it('an approval being saved stays approved over a list fetched meanwhile, until the server copy changes', () => {
+    const input = confirmInput(pending, { payerId: null, splitType: 'equal', split: { type: 'equal', memberIds: ['noa', 'dan'] } }, 'my-coffee');
+    const row = confirmedPreview(pending, input);
+    const busy = new Map([['e1', { version: 2, row }]]);
+    expect(withConfirming([pending], busy)[0]).toBe(row);
+    const saved = { ...row, version: 3 } as Expense;
+    expect(withConfirming([saved], busy)[0]).toBe(saved);
   });
 });

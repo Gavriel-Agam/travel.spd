@@ -4,7 +4,8 @@ import { budgetStatuses, topAlert } from '@/lib/budget';
 import { categoryMap, isSelectable, orderCategories } from '@/lib/categories';
 import { computeBalances, settleUp } from '@/lib/settlement';
 import { mergePending } from '@/lib/pending';
-import { confirmedOnly } from '@/lib/pendingReview';
+import { confirmedOnly, withConfirming, withPendingCategories } from '@/lib/pendingReview';
+import { confirming } from './usePendingReview';
 import { computeTripStats } from '@/lib/stats';
 import { useUserId } from '@/providers/AuthProvider';
 import { useOutbox } from '@/store/outbox';
@@ -27,10 +28,14 @@ export function useTripData() {
     [categories.data, orderKey],
   );
 
-  // Saved expenses plus ones queued offline on this device
+  // Saved expenses plus ones queued offline on this device; approvals being
+  // saved stay approved; pending payments show their matched category
   const all = useMemo(
-    () => (tripId ? mergePending(expenses.data ?? [], outbox, tripId) : []),
-    [expenses.data, outbox, tripId],
+    () =>
+      tripId
+        ? withPendingCategories(withConfirming(mergePending(expenses.data ?? [], outbox, tripId), confirming), sortedCategories)
+        : [],
+    [expenses.data, outbox, tripId, sortedCategories],
   );
   // Payments waiting for the person's OK (Home › Pending review) count nowhere until confirmed
   const list = useMemo(() => confirmedOnly(all), [all]);

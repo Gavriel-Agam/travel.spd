@@ -68,6 +68,33 @@ export function confirmedPreview(e: Expense, input: SaveExpenseInput): Expense {
   };
 }
 
+/**
+ * Pending payments still on Other show the category matched from their
+ * business name (the same one Approve and Edit use), e.g. ones that arrived
+ * before the server matched categories.
+ */
+export function withPendingCategories(list: Expense[], categories: readonly GuessCategory[]): Expense[] {
+  if (!categories.length || !list.some(isAwaitingReview)) return list;
+  return list.map((e) => {
+    if (!isAwaitingReview(e)) return e;
+    const id = pendingCategory(e, categories);
+    return id === e.category_id ? e : { ...e, category_id: id };
+  });
+}
+
+/**
+ * Approvals still being saved: a list fetched meanwhile (a refetch already
+ * under way, another change in the trip) still has the pending row, so the
+ * confirmed one is kept until the server's copy changes (newer version).
+ */
+export function withConfirming(list: Expense[], confirming: ReadonlyMap<string, { version: number; row: Expense }>): Expense[] {
+  if (!confirming.size) return list;
+  return list.map((e) => {
+    const c = confirming.get(e.id);
+    return c && isAwaitingReview(e) && e.version === c.version ? c.row : e;
+  });
+}
+
 /** The key a merchant's category is learned under (same as the server's normalize_merchant). */
 export function merchantPattern(merchant: string | null | undefined): string | null {
   const p = (merchant ?? '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 120);

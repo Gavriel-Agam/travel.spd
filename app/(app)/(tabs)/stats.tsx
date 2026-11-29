@@ -7,7 +7,7 @@ import { useExpenseActions } from '@/hooks/useExpenseActions';
 import { useT } from '@/i18n';
 import { byPaymentMethod, dailySeries, sizeDistribution } from '@/lib/budget';
 import { categoryLabel, UNCATEGORIZED } from '@/lib/categories';
-import { paymentColor, paymentLabel } from '@/lib/payments';
+import { paymentColor, paymentEntries, paymentLabel } from '@/lib/payments';
 import { getCurrency, HOME_CURRENCY } from '@/lib/currencies';
 import { formatMoney, percent } from '@/lib/money';
 import { byCategoryBetween, dayKey, periodRange, spendByCurrency, type Period } from '@/lib/stats';
@@ -397,7 +397,7 @@ export default function Stats() {
               center={
                 <>
                   <Text variant="caption" muted center numberOfLines={1}>
-                    {selPay ? paymentLabel(selPay.key, t) : t('stats.total')}
+                    {selPay ? paymentLabel(selPay.key, t, paymentEntries(trip)) : t('stats.total')}
                   </Text>
                   <Text variant="h2" center numberOfLines={1} adjustsFontSizeToFit>
                     {ils(selPay ? selPay.total : stats.total)}
@@ -415,7 +415,7 @@ export default function Stats() {
                 <LegendRow
                   key={p.key}
                   color={paymentColor(p.key, NO_PAYMENT_COLOR)}
-                  label={paymentLabel(p.key, t)}
+                  label={paymentLabel(p.key, t, paymentEntries(trip))}
                   value={ils(p.total)}
                   pct={p.pct}
                   selected={selPayment === p.key}

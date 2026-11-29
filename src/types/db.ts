@@ -1,5 +1,6 @@
 import type { Booking } from '@/lib/booking';
 import type { SplitType } from '@/lib/split';
+import type { PaymentEntry } from '@/lib/payments';
 
 export type Trip = {
   id: string;
@@ -21,6 +22,8 @@ export type Trip = {
   category_order?: string[] | null;
   /** This trip's own payment methods, by name (0017). */
   payment_methods?: string[];
+  /** All of the trip's payment methods in order, with their edits (0031); null = never edited. See lib/payments `paymentEntries`. */
+  payment_config?: PaymentEntry[] | null;
   /** The card's foreign-transaction fee, % (0019); null = none. */
   card_fx_fee_pct?: number | string | null;
   /** Destinations, ISO country codes, for VAT refund rules (0019). */

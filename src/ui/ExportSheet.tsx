@@ -8,7 +8,7 @@ import { categoryLabel } from '@/lib/categories';
 import { countryName } from '@/lib/countries';
 import { buildExportTable, dayIn, exportFileName, tableLines, toCsv, toTsv, type ExportTable } from '@/lib/exportExpenses';
 import { logError } from '@/lib/log';
-import { paymentLabel } from '@/lib/payments';
+import { paymentEntries, paymentLabel } from '@/lib/payments';
 import { radius, space, useColors } from '@/theme';
 import { Sheet } from './Sheet';
 import { Row, Text, tap, type IconName } from './primitives';
@@ -80,7 +80,7 @@ export function ExportSheet({ visible, onClose }: { visible: boolean; onClose: (
         split: (type) => t(`export.split.${type}`),
         category: (id) => categoryLabel(id ? categoryById.get(id) : undefined, t),
         member: (id) => (id ? memberById.get(id)?.display_name ?? '?' : ''),
-        payment: (k) => paymentLabel(k, t),
+        payment: (k) => paymentLabel(k, t, paymentEntries(trip)),
         country: (code) => countryName(code, lang),
         settlementTitle: (to) => t('settle.rowTitle', { name: to }),
       },

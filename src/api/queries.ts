@@ -1,3 +1,4 @@
+import { legacyPaymentMethods, type PaymentEntry } from '@/lib/payments';
 import type { FieldSources } from '@/lib/voice';
 import { onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -123,6 +124,7 @@ export function useCreateTrip() {
         cover_path: null,
         category_order: null,
         payment_methods: [],
+        payment_config: null,
         card_fx_fee_pct: null,
       };
       const member: Member = { id: Crypto.randomUUID(), trip_id: tripId, user_id: userId, display_name: p.memberName, color: p.color, role: 'owner', joined_at: now };
@@ -310,6 +312,8 @@ export function useTripChanges(tripId: string) {
       updateTrip,
       setCategoryOrder: (order: string[] | null) => updateTrip({ category_order: order }),
       setPaymentMethods: (methods: string[]) => updateTrip({ payment_methods: methods }),
+      /** The trip's payment methods (order, names, icons, currencies, deleted); older app versions get the own ones' names. */
+      setPaymentConfig: (entries: PaymentEntry[]) => updateTrip({ payment_config: entries, payment_methods: legacyPaymentMethods(entries) }),
       /** Adds one of the trip's own categories; returns its id (usable at once, also offline). */
       addCategory: (fields: CategoryFields) => {
         const id = Crypto.randomUUID();

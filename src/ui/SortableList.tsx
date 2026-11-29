@@ -1,13 +1,26 @@
 import { DragOutline, useHoverKey } from './DragOutline';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PanResponder, Platform, Pressable, View, type ViewStyle } from 'react-native';
 import { useT } from '@/i18n';
 import { moveItem } from '@/lib/homeLayout';
 import { radius, space, useColors } from '@/theme';
+import { Dissolve } from './Dissolve';
 import { Text, tap } from './primitives';
 
-export type SortableItem = { key: string; label: string; icon: string };
+export type SortableItem = {
+  key: string;
+  label: string;
+  icon: string;
+  /** A short note after the label (e.g. a currency). */
+  sub?: string;
+  /** Tapping the row (not the handle). */
+  onPress?: () => void;
+  /** Shown at the end of the row, e.g. a delete button. */
+  end?: ReactNode;
+  /** The row turns to dust when this id starts dissolving (store/dissolve). */
+  dissolveId?: string;
+};
 
 const ROW = 56;
 const GAP = 8;
@@ -17,7 +30,12 @@ const STEP = ROW + GAP;
  * Drag rows by their handle to reorder (touch or mouse), or use the arrows.
  * Built on PanResponder so it behaves the same in Safari and in the native app.
  */
-export function SortableList({ items, onChange }: { items: SortableItem[]; onChange: (keys: string[]) => void }) {
+export function SortableList({ items, onChange, arrows = true }: {
+  items: SortableItem[];
+  onChange: (keys: string[]) => void;
+  /** The ↑ ↓ buttons (off where the row has its own end button). */
+  arrows?: boolean;
+}) {
   const [order, setOrder] = useState(() => items.map((i) => i.key));
   const [drag, setDrag] = useState<{ key: string; from: number; dy: number } | null>(null);
   const byKey = new Map(items.map((i) => [i.key, i]));
@@ -76,6 +94,7 @@ export function SortableList({ items, onChange }: { items: SortableItem[]; onCha
             active={drag?.key === key}
             first={i === 0}
             last={i === n - 1}
+            arrows={arrows}
             handlers={handlers}
           />
         );
@@ -90,6 +109,7 @@ function SortableRow({
   active,
   first,
   last,
+  arrows,
   handlers,
 }: {
   item: SortableItem;
@@ -97,6 +117,7 @@ function SortableRow({
   active: boolean;
   first: boolean;
   last: boolean;
+  arrows: boolean;
   handlers: { start: (k: string) => void; move: (dy: number) => void; end: () => void; step: (k: string, d: number) => void };
 }) {
   const c = useColors();
@@ -119,13 +140,9 @@ function SortableRow({
   // Stop the browser from scrolling or selecting text while the handle is dragged
   const webNoTouch = (Platform.OS === 'web' ? { touchAction: 'none', userSelect: 'none', cursor: 'grab' } : {}) as ViewStyle;
 
-  return (
+  const row = (
     <View
       style={{
-        position: 'absolute',
-        top,
-        start: 0,
-        end: 0,
         height: ROW,
         borderRadius: radius.md,
         backgroundColor: active ? c.primarySoft : c.cardAlt,
@@ -133,7 +150,6 @@ function SortableRow({
         alignItems: 'center',
         gap: space.sm,
         paddingHorizontal: space.sm,
-        zIndex: active ? 10 : 1,
         shadowColor: '#000',
         shadowOpacity: active ? 0.25 : 0,
         shadowRadius: 10,
@@ -149,32 +165,59 @@ function SortableRow({
         accessibilityLabel={t('home.dragHandle')}
         style={[{ width: 40, height: ROW, alignItems: 'center', justifyContent: 'center' }, webNoTouch]}
       >
-        <Ionicons name="reorder-three" size={26} color={active ? c.primary : c.textMuted} />
+        {/* ⋮⋮ */}
+        <View style={{ flexDirection: 'row' }}>
+          <Ionicons name="ellipsis-vertical" size={18} color={active ? c.primary : c.textMuted} style={{ marginHorizontal: -5 }} />
+          <Ionicons name="ellipsis-vertical" size={18} color={active ? c.primary : c.textMuted} style={{ marginHorizontal: -5 }} />
+        </View>
       </View>
-      <Text style={{ fontSize: 18 }}>{item.icon}</Text>
-      <Text style={{ flex: 1, fontWeight: '600' }} numberOfLines={1}>
-        {item.label}
-      </Text>
       <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('home.moveUp')}
-        disabled={first}
-        onPress={() => h.current.step(item.key, -1)}
-        hitSlop={6}
-        style={{ padding: 6, opacity: first ? 0.3 : 1 }}
+        disabled={!item.onPress}
+        onPress={item.onPress}
+        accessibilityRole={item.onPress ? 'button' : undefined}
+        style={({ pressed }) => ({ flex: 1, height: ROW, flexDirection: 'row', alignItems: 'center', gap: space.sm, opacity: pressed ? 0.7 : 1 })}
       >
-        <Ionicons name="chevron-up" size={20} color={c.text} />
+        <Text style={{ fontSize: 18 }}>{item.icon}</Text>
+        <Text style={{ flexShrink: 1, fontWeight: '600' }} numberOfLines={1}>
+          {item.label}
+        </Text>
+        {item.sub ? (
+          <Text variant="caption" muted numberOfLines={1}>
+            {item.sub}
+          </Text>
+        ) : null}
       </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('home.moveDown')}
-        disabled={last}
-        onPress={() => h.current.step(item.key, 1)}
-        hitSlop={6}
-        style={{ padding: 6, opacity: last ? 0.3 : 1 }}
-      >
-        <Ionicons name="chevron-down" size={20} color={c.text} />
-      </Pressable>
+      {item.end}
+      {arrows ? (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('home.moveUp')}
+            disabled={first}
+            onPress={() => h.current.step(item.key, -1)}
+            hitSlop={6}
+            style={{ padding: 6, opacity: first ? 0.3 : 1 }}
+          >
+            <Ionicons name="chevron-up" size={20} color={c.text} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('home.moveDown')}
+            disabled={last}
+            onPress={() => h.current.step(item.key, 1)}
+            hitSlop={6}
+            style={{ padding: 6, opacity: last ? 0.3 : 1 }}
+          >
+            <Ionicons name="chevron-down" size={20} color={c.text} />
+          </Pressable>
+        </>
+      ) : null}
+    </View>
+  );
+
+  return (
+    <View style={{ position: 'absolute', top, start: 0, end: 0, height: ROW, zIndex: active ? 10 : 1 }}>
+      {item.dissolveId ? <Dissolve id={item.dissolveId}>{row}</Dissolve> : row}
     </View>
   );
 }

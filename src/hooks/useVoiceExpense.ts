@@ -15,7 +15,7 @@ import { isNetworkError } from '@/lib/connectivity';
 import { allCurrencies } from '@/lib/currencies';
 import { logError } from '@/lib/log';
 import { parseAmount } from '@/lib/money';
-import { lastPaymentFor } from '@/lib/payments';
+import { activePayments, lastPaymentFor, paymentEntries } from '@/lib/payments';
 import { dayKey } from '@/lib/stats';
 import { supabase } from '@/lib/supabase';
 import { rememberSplit } from '@/lib/lastSplit';
@@ -91,7 +91,7 @@ async function queueDraft(d: VoiceDraft, deps: Deps, clientId: string, place?: V
     me,
     memberById,
     snapshot,
-    paymentMethod: lastPaymentFor(prefs.lastPayment, prefs.lastPaymentAny, trip.id, trip.payment_methods ?? []),
+    paymentMethod: lastPaymentFor(prefs.lastPayment, prefs.lastPaymentAny, trip.id, trip.payment_methods ?? [], activePayments(paymentEntries(trip)).map((e) => e.key)),
     notes: notesFor(d, deps.t),
     place,
   });

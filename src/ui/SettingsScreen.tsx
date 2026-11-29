@@ -451,6 +451,8 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
       <ListRow icon={<Text style={{ fontSize: 20 }}>✅</Text>} title={t('checklist.title')} chevron onPress={() => router.push('/checklist')} />
       <Divider />
       <ListRow icon={<Text style={{ fontSize: 20 }}>🏷️</Text>} title={t('categories.manage')} chevron onPress={() => router.push('/categories')} />
+      <Divider />
+      <ListRow icon={<Text style={{ fontSize: 20 }}>💳</Text>} title={t('payment.manage')} chevron onPress={() => router.push('/payments')} />
     </Card>
   );
 

@@ -34,7 +34,7 @@ export type DeleteItem = Base & { kind: 'delete'; expenseId: string; expectedVer
 /** Restore a deleted expense (Recently deleted); `snapshot` shows it in the lists until the server confirms. */
 export type RestoreItem = Base & { kind: 'restore'; expenseId: string; snapshot: Expense };
 
-export type TripPatch = Partial<Pick<Trip, 'name' | 'start_date' | 'end_date' | 'default_currency' | 'theme_color' | 'category_order' | 'payment_methods' | 'card_fx_fee_pct' | 'countries'>>;
+export type TripPatch = Partial<Pick<Trip, 'name' | 'start_date' | 'end_date' | 'default_currency' | 'theme_color' | 'category_order' | 'payment_methods' | 'payment_config' | 'card_fx_fee_pct' | 'countries'>>;
 /** The trip's details, colour, category order or own payment methods. */
 export type TripItem = Base & { kind: 'trip'; patch: TripPatch };
 /** One of the trip's own categories, added (`create`) or changed (archived = deleted from the list). */

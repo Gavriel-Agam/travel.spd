@@ -68,6 +68,7 @@ export default function AppLayout() {
         <Stack.Screen name="expense/[id]/index" />
         <Stack.Screen name="expense/[id]/edit" options={{ presentation: 'modal' }} />
         <Stack.Screen name="categories" />
+        <Stack.Screen name="payments" />
         <Stack.Screen name="settle" />
         <Stack.Screen name="deleted" />
         <Stack.Screen name="ingestion" />

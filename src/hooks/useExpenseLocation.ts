@@ -3,24 +3,24 @@ import { useEffect, useState } from 'react';
 import { currentPosition, FRESH_MS, placeKey, reverseGeocode, type Place } from '@/lib/location';
 import { usePrefs } from '@/store/prefs';
 
-/** A place seen in the last 30 minutes stands in when there is no fix now. */
-const RECENT_MS = 30 * 60_000;
 
 /**
  * Where the phone is now, for a new expense: the position (asks for permission
- * the first time only; a place from the last 10 minutes is reused), and a short name from this device's cache or, online, from
- * OpenStreetMap. Null when turned off in Settings, denied, or unknown.
+ * the first time only; a place from the last 30 minutes, kept on this device
+ * across restarts, is reused with no request at all), and a short name from
+ * this device's cache or, online, from OpenStreetMap. Null when turned off in
+ * Settings, denied, or unknown.
  */
 export async function capturePlace(lang: string): Promise<Place | null> {
   const prefs = usePrefs.getState();
   if (!prefs.saveLocation) return null;
-  // Placed in the last 10 minutes (kept across app restarts): reuse it, no new request
+  // Placed in the last 30 minutes (kept across app restarts): reuse it, no new request
   const recent = prefs.lastPlace;
   if (recent && Date.now() - recent.at <= FRESH_MS) return { lat: recent.lat, lng: recent.lng, name: recent.name };
   const pos = await currentPosition();
   if (!pos) {
     const last = usePrefs.getState().lastPlace;
-    return last && Date.now() - last.at < RECENT_MS ? { lat: last.lat, lng: last.lng, name: last.name } : null;
+    return last && Date.now() - last.at <= FRESH_MS ? { lat: last.lat, lng: last.lng, name: last.name } : null;
   }
   const cached = usePrefs.getState().places[placeKey(pos.lat, pos.lng)] ?? null;
   const name = cached ?? (onlineManager.isOnline() ? await reverseGeocode(pos.lat, pos.lng, lang) : null);

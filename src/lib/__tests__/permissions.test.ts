@@ -55,12 +55,34 @@ describe('position: ask once, reuse', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('reuses a fix from the last 10 minutes without asking the phone again', async () => {
+  it('reuses a fix from the last 30 minutes without asking the phone again', async () => {
     vi.stubGlobal('navigator', { geolocation: geo(true) });
     expect(await currentPosition()).toEqual({ lat: 13.75631, lng: 100.50182 });
     expect(await currentPosition()).toEqual({ lat: 13.75631, lng: 100.50182 });
     expect(calls).toBe(1);
     expect(storedPerm('geolocation')).toBe('granted');
+  });
+
+  it('asks with low accuracy and accepts a 30-minute-old fix; two callers share one request', async () => {
+    let opts: PositionOptions | undefined;
+    let answer: ((p: unknown) => void) | null = null;
+    vi.stubGlobal('navigator', {
+      geolocation: {
+        getCurrentPosition: (yes: (p: unknown) => void, _no: unknown, o: PositionOptions) => {
+          calls++;
+          opts = o;
+          answer = yes;
+        },
+      },
+    });
+    const a = currentPosition();
+    const b = currentPosition();
+    await new Promise((r) => setTimeout(r, 0));
+    answer!({ coords: { latitude: 1.5, longitude: 2.5 } });
+    expect(await a).toEqual({ lat: 1.5, lng: 2.5 });
+    expect(await b).toEqual({ lat: 1.5, lng: 2.5 });
+    expect(calls).toBe(1);
+    expect(opts).toEqual({ enableHighAccuracy: false, timeout: 4000, maximumAge: 30 * 60_000 });
   });
 
   it('after a refusal it does not ask again', async () => {

@@ -20,21 +20,32 @@ export function canLocate(): boolean {
   return typeof document !== 'undefined' && typeof navigator !== 'undefined' && !!navigator.geolocation;
 }
 
-/** A fix this recent is reused as is (no new request, so no prompt on iPhone). */
-export const FRESH_MS = 10 * 60_000;
+/**
+ * A place this recent is reused as is: no new request, so iPhone Safari and
+ * the Home Screen app don't ask again for every expense (30 minutes).
+ */
+export const FRESH_MS = 30 * 60_000;
+/** How long the phone gets to answer; the form never waits for it. */
+export const FIX_TIMEOUT_MS = 4000;
 let lastFix: { lat: number; lng: number; at: number } | null = null;
+// One request at a time: the form and a voice expense opening together share it
+let pending: Promise<{ lat: number; lng: number } | null> | null = null;
 
 /**
  * The current position, or null (denied, unavailable, or not within `timeoutMs`).
- * A fix from the last 10 minutes is reused without asking the phone again.
- * Once location was refused, it is not asked again (no repeated prompts);
- * turning "Save location" back on in Settings clears that.
+ * A fix from the last 30 minutes is reused without asking the phone again.
+ * Low accuracy and a 30-minute-old fix are accepted, so the phone answers
+ * from what it already knows instead of starting the GPS. Once location was
+ * refused, it is not asked again (no repeated prompts); turning "Save
+ * location" back on in Settings clears that.
  */
-export async function currentPosition(timeoutMs = 5000): Promise<{ lat: number; lng: number } | null> {
+export async function currentPosition(timeoutMs = FIX_TIMEOUT_MS): Promise<{ lat: number; lng: number } | null> {
   if (!canLocate()) return null;
   if (lastFix && Date.now() - lastFix.at <= FRESH_MS) return { lat: lastFix.lat, lng: lastFix.lng };
+  if (pending) return pending;
   if ((await permState('geolocation')) === 'denied') return null;
-  return new Promise((resolve) => {
+  if (pending) return pending;
+  pending = new Promise<{ lat: number; lng: number } | null>((resolve) => {
     const timer = setTimeout(() => resolve(null), timeoutMs + 500);
     navigator.geolocation.getCurrentPosition(
       (p) => {
@@ -52,12 +63,16 @@ export async function currentPosition(timeoutMs = 5000): Promise<{ lat: number; 
       },
       { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: FRESH_MS },
     );
+  }).finally(() => {
+    pending = null;
   });
+  return pending;
 }
 
 /** For tests: forget the reused fix. */
 export function resetLastFix() {
   lastFix = null;
+  pending = null;
 }
 
 /** A short name from an OpenStreetMap (Nominatim) reverse lookup: neighbourhood or town, then the city. */

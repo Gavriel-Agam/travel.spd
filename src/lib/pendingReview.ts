@@ -1,8 +1,9 @@
 // Home › Pending review ("ממתין לאישור"): payments added by the person's iOS
-// Shortcuts wait here for one tap (shared / personal), an edit, or dismissal.
+// Shortcuts wait here for one tap (the split last used in the trip), an edit, or dismissal.
 import type { SaveExpenseInput } from '@/api/queries';
-import type { Expense, Member } from '@/types/db';
+import type { Expense } from '@/types/db';
 import { inputFromExpense } from './expenseOrder';
+import { toSplitEntries, type SplitConfig, type SplitType } from './split';
 
 /**
  * Waiting for a tap (a Shortcut payment, a voice expense with no payer yet):
@@ -23,16 +24,13 @@ export function pendingForMe(expenses: readonly Expense[], userId: string | null
     .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
 }
 
-/** The edit that confirms it: split with everyone (shared) or only the payer (personal). */
-export function confirmInput(e: Expense, mode: 'shared' | 'personal', members: readonly Pick<Member, 'id'>[], me: string | null): SaveExpenseInput {
-  const payer = e.paid_by_member_id ?? me;
-  const base = inputFromExpense(e);
-  const personal = mode === 'personal' && payer;
+/** The edit that confirms it, with the payer and split chosen for it (lib/lastSplit `resolveLastUsed`). */
+export function confirmInput(e: Expense, use: { payerId: string | null; splitType: SplitType; split: SplitConfig }): SaveExpenseInput {
   return {
-    ...base,
-    paid_by_member_id: e.paid_by_member_id ?? payer,
-    split_type: personal ? 'personal' : 'equal',
-    splits: personal ? [{ member_id: payer! }] : members.map((m) => ({ member_id: m.id })),
+    ...inputFromExpense(e),
+    paid_by_member_id: use.payerId,
+    split_type: use.splitType,
+    splits: toSplitEntries(use.split, use.payerId),
     review_status: 'confirmed',
   };
 }

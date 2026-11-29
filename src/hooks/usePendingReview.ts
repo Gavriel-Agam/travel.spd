@@ -1,5 +1,6 @@
 import { onlineManager, useQueryClient } from '@tanstack/react-query';
 import { keys } from '@/api/queries';
+import { resolveLastUsed } from '@/lib/lastSplit';
 import { confirmInput, merchantPattern } from '@/lib/pendingReview';
 import { errorCode, supabase } from '@/lib/supabase';
 import { useUserId } from '@/providers/AuthProvider';
@@ -19,17 +20,18 @@ export function learnMerchantCategory(merchant: string | null | undefined, categ
 }
 
 /**
- * One-tap Approve from Home, with the split last used in this trip (shared
- * unless the last one saved was personal; alone in the trip, personal).
+ * One-tap Approve from Home, with the payer and split last saved in this trip
+ * (lib/lastSplit; none yet, or alone in the trip: personal to the payer).
  * Queued while offline.
  */
 export function useConfirmPending(tripId: string, members: readonly Member[], meId: string | null) {
   const qc = useQueryClient();
   const userId = useUserId();
   return (e: Expense) => {
-    const last = usePrefs.getState().lastSplit[tripId];
-    const mode = members.length < 2 || last === 'personal' ? 'personal' : 'shared';
-    const input = confirmInput(e, mode, members, meId);
+    const prefs = usePrefs.getState();
+    const ids = members.map((m) => m.id);
+    const use = resolveLastUsed({ paidBy: e.paid_by_member_id, lastPayer: prefs.lastPayer[tripId], last: prefs.lastUsedSplit[tripId], legacy: prefs.lastSplit[tripId] }, ids, meId);
+    const input = confirmInput(e, use);
     // Out of the inbox at once
     qc.setQueryData<Expense[]>(keys.expenses(tripId), (list) => list?.map((x) => (x.id === e.id ? { ...x, review_status: 'confirmed' } : x)));
     learnMerchantCategory(e.merchant, e.category_id);

@@ -88,10 +88,18 @@ describe('pending review', () => {
     expect(pendingForMe([a, b, c], 'u1').map((e) => e.id)).toEqual(['a']);
     expect(pendingForMe([a], null)).toEqual([]);
   });
-  it('confirm shared or personal', () => {
-    const members = [{ id: 'm1' }, { id: 'm2' }];
-    expect(confirmInput(a, 'shared', members, 'm1')).toMatchObject({ split_type: 'equal', splits: [{ member_id: 'm1' }, { member_id: 'm2' }], review_status: 'confirmed' });
-    expect(confirmInput(a, 'personal', members, 'm1')).toMatchObject({ split_type: 'personal', splits: [{ member_id: 'm1' }], review_status: 'confirmed' });
+  it('confirm with the payer and split chosen for it', () => {
+    expect(confirmInput(a, { payerId: 'm1', splitType: 'equal', split: { type: 'equal', memberIds: ['m1', 'm2'] } })).toMatchObject({
+      paid_by_member_id: 'm1',
+      split_type: 'equal',
+      splits: [{ member_id: 'm1' }, { member_id: 'm2' }],
+      review_status: 'confirmed',
+    });
+    expect(confirmInput(a, { payerId: 'm2', splitType: 'personal', split: { type: 'personal', memberId: 'm2' } })).toMatchObject({
+      paid_by_member_id: 'm2',
+      split_type: 'personal',
+      splits: [{ member_id: 'm2' }],
+    });
   });
   it('merchant pattern and near duplicates', () => {
     expect(merchantPattern('  Aroma   TLV ')).toBe('aroma tlv');

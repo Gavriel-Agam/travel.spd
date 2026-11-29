@@ -31,6 +31,7 @@ import {
   trimRate,
   type RateDirection,
 } from '@/lib/money';
+import { rememberSplit, resolveLastUsed } from '@/lib/lastSplit';
 import { payerOrder, previewShares, toSplitEntries, validateSplit, type SplitConfig, type SplitType } from '@/lib/split';
 import { dayKey } from '@/lib/stats';
 import { blockedInDemo } from '@/lib/demoPrompt';
@@ -84,8 +85,18 @@ export function ExpenseForm({ existing }: { existing?: Expense }) {
   const cachedRates = usePrefs((s) => s.rates);
   // Who paid the last expense saved in this trip: a new expense starts with it
   const lastPayer = usePrefs((s) => (trip ? s.lastPayer[trip.id] : undefined));
-  const notePayerUsed = usePrefs((s) => s.notePayerUsed);
-  const noteSplitUsed = usePrefs((s) => s.noteSplitUsed);
+  const noteLastUsed = usePrefs((s) => s.noteLastUsed);
+  // A pending Apple Pay payment opens with the payer and split last saved in
+  // this trip: the same ones one-tap Approve would use (lib/lastSplit)
+  const [prefill] = useState(() => {
+    if (!trip || existing?.review_status !== 'pending_review') return null;
+    const prefs = usePrefs.getState();
+    return resolveLastUsed(
+      { paidBy: existing.paid_by_member_id, lastPayer: prefs.lastPayer[trip.id], last: prefs.lastUsedSplit[trip.id], legacy: prefs.lastSplit[trip.id] },
+      members.map((m) => m.id),
+      me?.id ?? null,
+    );
+  });
 
   // ---------------------------------------------------------------- state
   const [currency, setCurrency] = useState(existing?.currency ?? lastCurrency ?? trip?.default_currency ?? 'THB');
@@ -100,7 +111,7 @@ export function ExpenseForm({ existing }: { existing?: Expense }) {
   // null = joint money: no payer, so it never creates a debt. A new expense
   // starts with whoever paid the last one (if still on the trip), else joint.
   const [payerId, setPayerId] = useState<string | null>(
-    existing ? existing.paid_by_member_id : lastPayer && members.some((m) => m.id === lastPayer) ? lastPayer : null,
+    prefill ? prefill.payerId : existing ? existing.paid_by_member_id : lastPayer && members.some((m) => m.id === lastPayer) ? lastPayer : null,
   );
   const [occurredAt, setOccurredAt] = useState(existing ? new Date(existing.occurred_at) : new Date());
   const [notes, setNotes] = useState(existing?.notes ?? '');
@@ -153,17 +164,20 @@ export function ExpenseForm({ existing }: { existing?: Expense }) {
   const queueUpdate = useOutbox((s) => s.queueUpdate);
   const userId = useUserId();
 
-  const [splitType, setSplitType] = useState<SplitType>(existing?.split_type ?? 'equal');
+  const [splitType, setSplitType] = useState<SplitType>(prefill?.splitType ?? existing?.split_type ?? 'equal');
   const [equalIds, setEqualIds] = useState<string[]>(
-    existing?.split_type === 'equal' ? existing.expense_splits.map((s) => s.member_id) : members.map((m) => m.id),
+    prefill ? (prefill.split.type === 'equal' ? prefill.split.memberIds : members.map((m) => m.id))
+    : existing?.split_type === 'equal' ? existing.expense_splits.map((s) => s.member_id) : members.map((m) => m.id),
   );
   // Personal: belongs to whoever paid, until another name is picked (null = follow the payer)
   const [personalId, setPersonalId] = useState<string | null>(
-    existing?.split_type === 'personal' ? existing.expense_splits[0]?.member_id ?? null : null,
+    prefill ? (prefill.split.type === 'personal' && prefill.split.memberId !== prefill.payerId ? prefill.split.memberId : null)
+    : existing?.split_type === 'personal' ? existing.expense_splits[0]?.member_id ?? null : null,
   );
   const [percents, setPercents] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       members.map((m) => {
+        if (prefill?.split.type === 'percent') return [m.id, String(prefill.split.percents[m.id] ?? 0)];
         const s = existing?.split_type === 'percent' ? existing.expense_splits.find((x) => x.member_id === m.id) : undefined;
         return [m.id, s?.share_pct ? String(Number(s.share_pct)) : members.length ? String(Math.round(100 / members.length)) : ''];
       }),
@@ -402,8 +416,8 @@ export function ExpenseForm({ existing }: { existing?: Expense }) {
       noteCurrencyUsed(trip.id, currency);
       if (paymentMethod) notePaymentUsed(trip.id, paymentMethod);
       if (members.length > 1) {
-        notePayerUsed(trip.id, payerId);
-        noteSplitUsed(trip.id, splitType === 'personal' ? 'personal' : 'equal');
+        // Payer and the whole split (who shares it and how): the next Apple Pay Approve uses them
+        noteLastUsed(trip.id, payerId, rememberSplit(effectiveSplit, members.map((m) => m.id)));
       }
     };
     const done = () => {

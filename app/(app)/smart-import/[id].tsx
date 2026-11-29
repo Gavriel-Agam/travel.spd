@@ -9,6 +9,7 @@ import { useTripData } from '@/hooks/useTripData';
 import { useT } from '@/i18n';
 import { categoryLabel } from '@/lib/categories';
 import { getCurrency, HOME_CURRENCY } from '@/lib/currencies';
+import { rememberSplit } from '@/lib/lastSplit';
 import { formatMoney, parseAmount } from '@/lib/money';
 import { goBack } from '@/lib/nav';
 import { lastPaymentFor, paymentLabel } from '@/lib/payments';
@@ -80,8 +81,7 @@ export default function SmartImportReview() {
   const lastSplit = usePrefs((s) => (trip ? s.lastSplit[trip.id] : undefined));
   const lastPayment = usePrefs((s) => (trip ? lastPaymentFor(s.lastPayment, s.lastPaymentAny, trip.id, trip.payment_methods ?? []) : null));
   const cachedRates = usePrefs((s) => s.rates);
-  const notePayerUsed = usePrefs((s) => s.notePayerUsed);
-  const noteSplitUsed = usePrefs((s) => s.noteSplitUsed);
+  const noteLastUsed = usePrefs((s) => s.noteLastUsed);
 
   const [drafts, setDrafts] = useState<SmartDraft[] | null>(null);
   const [saveReceipts, setSaveReceipts] = useState(false);
@@ -182,8 +182,8 @@ export default function SmartImportReview() {
       }
       const last = drafts[drafts.length - 1];
       if (members.length > 1 && last) {
-        notePayerUsed(trip.id, last.payerId);
-        noteSplitUsed(trip.id, last.split);
+        const ids = members.map((m) => m.id);
+        noteLastUsed(trip.id, last.payerId, last.split === 'personal' && last.payerId ? { type: 'personal', memberId: last.payerId } : rememberSplit({ type: 'equal', memberIds: ids }, ids));
       }
       // Done with it: the screenshots are dropped from the device (kept only if uploaded as receipts)
       await useSmartImports.getState().remove(rec.id);

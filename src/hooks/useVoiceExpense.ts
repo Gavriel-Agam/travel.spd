@@ -18,6 +18,7 @@ import { parseAmount } from '@/lib/money';
 import { lastPaymentFor } from '@/lib/payments';
 import { dayKey } from '@/lib/stats';
 import { supabase } from '@/lib/supabase';
+import { rememberSplit } from '@/lib/lastSplit';
 import { resolveVoiceItem, splitFromStored, voiceToSaveInput, type VoiceDraft, type VoiceParseResult } from '@/lib/voice';
 import { useUserId } from '@/providers/AuthProvider';
 import { useOutbox } from '@/store/outbox';
@@ -150,6 +151,7 @@ async function finish(cap0: VoiceCapture, result: VoiceParseResult, deps: Deps) 
       item.prevSplit = usePrefs.getState().voiceSplit[trip.id] ?? null;
       prefs.setVoiceSplit(trip.id, d.stored);
     }
+    noteVoiceUsed(trip.id, d, params.memberIds);
     items.push(item);
   }
   // The first item still waiting for its amount stays on this capture; any more get their own
@@ -278,6 +280,7 @@ export function useVoiceExpense() {
       item.prevSplit = usePrefs.getState().voiceSplit[trip.id] ?? null;
       usePrefs.getState().setVoiceSplit(trip.id, d.stored);
     }
+    noteVoiceUsed(trip.id, d, deps.current.data.members.map((m) => m.id));
     store.remove(cap.id);
     store.showCard({ id: cap.id, tripId: cap.tripId, transcript: cap.transcript ?? '', items: [item] });
   }
@@ -335,4 +338,10 @@ export function useVoiceExpense() {
 /** The saved expense behind a card item (the queued one until the server has it). */
 export function findCardExpense(list: readonly Expense[], clientId: string): Expense | undefined {
   return list.find((e) => e.id === clientId || e.client_id === clientId);
+}
+
+/** A saved voice expense is the trip's last-used payer and split too (Apple Pay Approve starts from it). Settlements are not expenses. */
+function noteVoiceUsed(tripId: string, d: VoiceDraft, memberIds: string[]) {
+  if (d.kind !== 'expense' || memberIds.length < 2 || d.status === 'pending_payer') return;
+  usePrefs.getState().noteLastUsed(tripId, d.payerId, rememberSplit(d.split, memberIds));
 }

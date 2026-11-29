@@ -1,5 +1,6 @@
 // Per-device preferences and caches (not shared between partners).
 import { forgetPerm } from '@/lib/permissions';
+import type { LastUsedSplit } from '@/lib/lastSplit';
 import type { StoredSplit } from '@/lib/voice';
 import { persistStorage } from '@/lib/deviceStorage';
 import { create } from 'zustand';
@@ -26,6 +27,10 @@ type PrefsState = {
   /** How the last expense saved was split, per trip (Smart import uses it when the text doesn't say). */
   lastSplit: Record<string, 'equal' | 'personal'>;
   noteSplitUsed: (tripId: string, split: 'equal' | 'personal') => void;
+  /** The whole split last saved, per trip (who shares it and how): Apple Pay Approve and its Edit form start from it (lib/lastSplit). */
+  lastUsedSplit: Record<string, LastUsedSplit>;
+  /** After any save: remembers its payer (null = joint money) and split for this trip. */
+  noteLastUsed: (tripId: string, payer: string | null, split: LastUsedSplit | null) => void;
   /** The split your next voice expense uses when you don't say one, per trip (lib/voice). */
   voiceSplit: Record<string, StoredSplit>;
   /** Save where new expenses are added (Settings; on unless turned off). */
@@ -90,6 +95,13 @@ export const usePrefs = create<PrefsState>()(
       lastPayer: {},
       lastSplit: {},
       noteSplitUsed: (tripId, split) => set((s) => ({ lastSplit: { ...s.lastSplit, [tripId]: split } })),
+      lastUsedSplit: {},
+      noteLastUsed: (tripId, payer, split) =>
+        set((s) => ({
+          lastPayer: { ...s.lastPayer, [tripId]: payer ?? 'joint' },
+          lastSplit: { ...s.lastSplit, [tripId]: split?.type === 'personal' ? 'personal' : 'equal' },
+          lastUsedSplit: split ? { ...s.lastUsedSplit, [tripId]: split } : s.lastUsedSplit,
+        })),
       voiceSplit: {},
       saveLocation: true,
       setSaveLocation: (saveLocation) => {
@@ -184,6 +196,7 @@ export const usePrefs = create<PrefsState>()(
         lastPayer: (persisted as Partial<PrefsState>)?.lastPayer ?? {},
         lastSplit: (persisted as Partial<PrefsState>)?.lastSplit ?? {},
         voiceSplit: (persisted as Partial<PrefsState>)?.voiceSplit ?? {},
+        lastUsedSplit: (persisted as Partial<PrefsState>)?.lastUsedSplit ?? {},
         saveLocation: (persisted as Partial<PrefsState>)?.saveLocation ?? true,
         places: (persisted as Partial<PrefsState>)?.places ?? {},
         lastPlace: (persisted as Partial<PrefsState>)?.lastPlace ?? null,

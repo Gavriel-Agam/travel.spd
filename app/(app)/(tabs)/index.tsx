@@ -23,6 +23,7 @@ import { Sheet } from '@/ui/Sheet';
 import { SortableList } from '@/ui/SortableList';
 import { SwipeRow } from '@/ui/SwipeRow';
 import { CategoryIcon } from '@/ui/CategoryIcon';
+import { CountUpText } from '@/ui/CountUpText';
 import { DailyAverageSheet } from '@/ui/DailyAverageSheet';
 import { InfoTip } from '@/ui/InfoTip';
 import { ImportBadge } from '@/ui/ImportBadge';
@@ -238,9 +239,7 @@ export default function Home() {
             </Text>
             {picker('hero', t('home.sections.hero'), { color: onHero })}
           </Row>
-          <Text variant="hero" color={onHero}>
-            {ils(heroMine ? heroMine.total : stats.total)}
-          </Text>
+          <CountUpText variant="hero" color={onHero} value={heroMine ? heroMine.total : stats.total} scope={`${trip.id}:${heroMine ? 'mine' : 'trip'}`} format={ils} />
           {heroMine ? (
             <Text variant="label" color={onHero}>
               {t('home.view.ofTrip', { pct: percent(heroMine.total, stats.total), amount: ils(stats.total) })}

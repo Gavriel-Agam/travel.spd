@@ -20,6 +20,7 @@ export function InfoTip({
   icon = 'information-circle-outline',
   color,
   circled = false,
+  offset = 0,
 }: {
   label: string;
   children: ReactNode;
@@ -27,6 +28,8 @@ export function InfoTip({
   icon?: keyof typeof Ionicons.glyphMap;
   color?: string;
   circled?: boolean;
+  /** Extra space between the icon and the bubble, e.g. to open under the bottom edge of the row the icon sits in. */
+  offset?: number;
 }) {
   const c = useColors();
   const { lang } = useT();
@@ -70,7 +73,7 @@ export function InfoTip({
               accessibilityLiveRegion="polite"
               style={{
                 position: 'absolute',
-                top: at.y + at.h + 8,
+                top: at.y + at.h + 8 + offset,
                 left,
                 width,
                 backgroundColor: c.card,

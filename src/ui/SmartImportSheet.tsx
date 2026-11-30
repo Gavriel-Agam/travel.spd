@@ -3,15 +3,17 @@ import { onlineManager } from '@tanstack/react-query';
 import * as Crypto from 'expo-crypto';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { Image, Platform, Pressable, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Image, Platform, Pressable, View } from 'react-native';
 import { compressScreenshot, processImport, useParseContext } from '@/hooks/useSmartImport';
 import { useT } from '@/i18n';
 import { IMPORT_FILE_ACCEPT, readImportFile, splitIntoParts } from '@/lib/importFiles';
-import { SMART_DAILY_LIMIT, SMART_IMAGES_MAX, SMART_TEXT_MAX, type SmartImportRecord } from '@/lib/smartImport';
+import { SMART_IMAGES_MAX, SMART_TEXT_MAX, type SmartImportRecord } from '@/lib/smartImport';
 import { useSmartImports } from '@/store/smartImports';
 import { radius, space, useColors } from '@/theme';
+import { DropdownButton, type MenuItem } from './Dropdown';
 import { ImportBadge } from './ImportBadge';
+import { InfoTip } from './InfoTip';
 import { Button, Field, Row, Text, tap } from './primitives';
 import { Sheet } from './Sheet';
 
@@ -30,6 +32,8 @@ export function SmartImportSheet({ visible, onClose, tripId }: { visible: boolea
   // A file longer than the limit, in parts: the box holds parts[index]; the rest wait here
   const [file, setFile] = useState<{ name: string; parts: string[]; index: number; total: number } | null>(null);
   const [reading, setReading] = useState(false);
+  // A short, non-blocking message over the sheet (the daily limit), gone after a few seconds
+  const [toast, setToast] = useState<string | null>(null);
 
   // Thumbnails are local addresses: let them go when removed or closed
   useEffect(() => () => images.forEach((i) => URL.revokeObjectURL?.(i.url)), []);
@@ -40,12 +44,16 @@ export function SmartImportSheet({ visible, onClose, tripId }: { visible: boolea
     }
   }, [visible]);
 
-  async function pick() {
+  /** Screenshots / photos from the library, or one taken with the camera. */
+  async function pick(from: 'library' | 'camera' = 'library') {
     const room = SMART_IMAGES_MAX - images.length;
     if (room <= 0) return;
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    const perm = from === 'camera' ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) return;
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: room, quality: 1 });
+    const res =
+      from === 'camera'
+        ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 })
+        : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: room, quality: 1 });
     if (res.canceled) return;
     try {
       const added = await Promise.all(
@@ -127,7 +135,9 @@ export function SmartImportSheet({ visible, onClose, tripId }: { visible: boolea
       } else {
         // Failed right away: keep the text and pictures here to try again, not a stored import
         await useSmartImports.getState().remove(out.id);
-        setError(t(`smartImport.errors.${out.error_message ?? 'parse_failed'}`));
+        // The daily limit: a short message that goes away by itself, nothing in the sheet
+        if (out.error_message === 'RATE_LIMIT_EXCEEDED') setToast(t('smartImport.limitToast'));
+        else setError(t(`smartImport.errors.${out.error_message ?? 'parse_failed'}`));
       }
     } finally {
       setBusy(false);
@@ -143,6 +153,18 @@ export function SmartImportSheet({ visible, onClose, tripId }: { visible: boolea
   useEffect(() => {
     if (visible && file && !text) setText(file.parts[file.index]);
   }, [visible, file]);
+
+  // The attach row's menu
+  const attachItems: MenuItem[] = [
+    ...(images.length < SMART_IMAGES_MAX
+      ? [
+          { key: 'image', icon: 'images-outline' as const, label: t('smartImport.pickImage'), onPress: () => void pick('library') },
+          { key: 'camera', icon: 'camera-outline' as const, label: t('smartImport.takePhoto'), onPress: () => void pick('camera') },
+        ]
+      : []),
+    // Spreadsheets and documents, read on this device (browser)
+    ...(Platform.OS === 'web' ? [{ key: 'file', icon: 'document-attach-outline' as const, label: t('smartImport.pickFile'), onPress: () => void pickFile() }] : []),
+  ];
 
   const time = (ms: number) => new Date(ms).toLocaleString(lang === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const canParse = (text.trim().length > 0 || images.length > 0) && !busy;
@@ -165,6 +187,7 @@ export function SmartImportSheet({ visible, onClose, tripId }: { visible: boolea
                   if (!ctx || !onlineManager.isOnline()) return useSmartImports.getState().patch(r.id, { status: 'queued_offline', error_message: undefined });
                   const out = await processImport(r, ctx);
                   if (out.status === 'ready_for_review') openReview(out.id);
+                  else if (out.error_message === 'RATE_LIMIT_EXCEEDED') setToast(t('smartImport.limitToast'));
                 }}
                 onDiscard={() => useSmartImports.getState().remove(r.id)}
               />
@@ -173,21 +196,81 @@ export function SmartImportSheet({ visible, onClose, tripId }: { visible: boolea
           </View>
         ) : null}
 
-        <Text muted>{t('smartImport.intro')}</Text>
-        <View>
-          <Field
-            value={text}
-            onChangeText={(v) => setText(v.slice(0, SMART_TEXT_MAX))}
-            placeholder={t('smartImport.textPlaceholder')}
-            multiline
-            maxLength={SMART_TEXT_MAX}
-            style={{ minHeight: 120, textAlignVertical: 'top' }}
-            accessibilityLabel={t('smartImport.title')}
-          />
-          <Text variant="caption" faint style={{ marginTop: 4, textAlign: 'right' }}>
-            {`${text.length.toLocaleString('en-US')} / ${SMART_TEXT_MAX.toLocaleString('en-US')}`}
-          </Text>
-        </View>
+        <Text muted>{t('smartImport.subtitle')}</Text>
+
+        {/* Attach: one dashed row; its menu offers screenshots, the camera and (browser) a file. ⓘ lists the formats. */}
+        <Row gap={space.xs}>
+          <View style={{ flex: 1 }}>
+            <DropdownButton
+              label={t('smartImport.attach')}
+              items={attachItems}
+              align="start"
+              minWidth={260}
+              style={{
+                height: 56,
+                borderRadius: radius.md,
+                borderWidth: 1.5,
+                borderStyle: 'dashed',
+                borderColor: c.primary + '88',
+                backgroundColor: c.primary + '0D',
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: space.sm,
+                paddingHorizontal: space.md,
+                opacity: reading ? 0.6 : 1,
+              }}
+            >
+              {(open) => (
+                <>
+                  <Ionicons name="attach" size={22} color={c.primary} />
+                  <Text color={c.primary} style={{ flex: 1, fontWeight: '700' }} numberOfLines={1}>
+                    {reading ? t('smartImport.readingFile') : t('smartImport.attach')}
+                  </Text>
+                  {images.length ? (
+                    <Text variant="caption" color={c.primary} style={{ fontWeight: '600' }}>
+                      {`🖼️ ${images.length}/${SMART_IMAGES_MAX}`}
+                    </Text>
+                  ) : null}
+                  <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={c.primary} />
+                </>
+              )}
+            </DropdownButton>
+          </View>
+          {/* Opens under the row's bottom edge */}
+          <InfoTip label={t('smartImport.formatsTitle')} offset={12}>
+            <Text style={{ fontWeight: '700' }}>{t('smartImport.formatsTitle')}</Text>
+            <Text variant="caption">{t('smartImport.formatsImages', { count: SMART_IMAGES_MAX })}</Text>
+            {Platform.OS === 'web' ? <Text variant="caption">{t('smartImport.fileTypes')}</Text> : null}
+            <Text variant="caption" muted>
+              {t('smartImport.privacyNote')}
+            </Text>
+          </InfoTip>
+        </Row>
+
+        {images.length ? (
+          <Row gap={space.sm} style={{ flexWrap: 'wrap' }}>
+            {images.map((img, i) => (
+              <View key={img.url} style={{ width: 72, height: 72 }}>
+                <Image source={{ uri: img.url }} style={{ width: 72, height: 72, borderRadius: radius.md, backgroundColor: c.cardAlt }} resizeMode="cover" />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('smartImport.removeImage')}
+                  onPress={() => {
+                    tap();
+                    URL.revokeObjectURL?.(img.url);
+                    setImages((prev) => prev.filter((_, j) => j !== i));
+                  }}
+                  // 44 x 44 to touch, a 22 circle to see
+                  style={{ position: 'absolute', top: -17, end: -17, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+                >
+                  <View style={{ backgroundColor: c.text, borderRadius: 999, width: 22, height: 22, alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name="close" size={14} color={c.card} />
+                  </View>
+                </Pressable>
+              </View>
+            ))}
+          </Row>
+        ) : null}
 
         {file ? (
           <View style={{ gap: 6, padding: space.md, borderRadius: radius.md, backgroundColor: file.parts.length > 1 ? c.warning + '22' : c.cardAlt }}>
@@ -218,96 +301,32 @@ export function SmartImportSheet({ visible, onClose, tripId }: { visible: boolea
           </View>
         ) : null}
 
-        <Row gap={space.sm} style={{ flexWrap: 'wrap' }}>
-          {images.map((img, i) => (
-            <View key={img.url} style={{ width: 72, height: 72 }}>
-              <Image source={{ uri: img.url }} style={{ width: 72, height: 72, borderRadius: radius.md, backgroundColor: c.cardAlt }} resizeMode="cover" />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('smartImport.removeImage')}
-                onPress={() => {
-                  tap();
-                  URL.revokeObjectURL?.(img.url);
-                  setImages((prev) => prev.filter((_, j) => j !== i));
-                }}
-                // 44 x 44 to touch, a 22 circle to see
-                style={{ position: 'absolute', top: -17, end: -17, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
-              >
-                <View style={{ backgroundColor: c.text, borderRadius: 999, width: 22, height: 22, alignItems: 'center', justifyContent: 'center' }}>
-                  <Ionicons name="close" size={14} color={c.card} />
-                </View>
-              </Pressable>
-            </View>
-          ))}
-          {images.length < SMART_IMAGES_MAX ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                tap();
-                pick();
-              }}
-              style={{
-                height: 72,
-                minWidth: 72,
-                paddingHorizontal: space.md,
-                borderRadius: radius.md,
-                borderWidth: 1.5,
-                borderStyle: 'dashed',
-                borderColor: c.primary + '88',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 2,
-              }}
-            >
-              <Ionicons name="images-outline" size={22} color={c.primary} />
-              <Text variant="caption" color={c.primary} style={{ fontWeight: '600' }}>
-                {t('smartImport.addImages', { count: images.length })}
-              </Text>
-            </Pressable>
-          ) : null}
-          {/* Spreadsheets and documents, read on this device (browser) */}
-          {Platform.OS === 'web' ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('smartImport.addFileLabel')}
-              disabled={reading}
-              onPress={() => {
-                tap();
-                void pickFile();
-              }}
-              style={{
-                height: 72,
-                minWidth: 72,
-                paddingHorizontal: space.md,
-                borderRadius: radius.md,
-                borderWidth: 1.5,
-                borderStyle: 'dashed',
-                borderColor: c.primary + '88',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 2,
-                opacity: reading ? 0.6 : 1,
-              }}
-            >
-              <Ionicons name="document-attach-outline" size={22} color={c.primary} />
-              <Text variant="caption" color={c.primary} style={{ fontWeight: '600' }}>
-                {reading ? t('smartImport.readingFile') : t('smartImport.addFile')}
-              </Text>
-            </Pressable>
-          ) : null}
-        </Row>
-        {Platform.OS === 'web' ? (
-          <Text variant="caption" muted>
-            {t('smartImport.fileTypes')}
+        {/* Free text: its own bordered box under the attachments, 3 lines tall */}
+        <View style={{ gap: space.sm, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.cardAlt }}>
+          <Text variant="label" muted>
+            {t('smartImport.freeText')}
           </Text>
-        ) : null}
+          <Field
+            value={text}
+            onChangeText={(v) => setText(v.slice(0, SMART_TEXT_MAX))}
+            placeholder={t('smartImport.textPlaceholder')}
+            multiline
+            numberOfLines={3}
+            maxLength={SMART_TEXT_MAX}
+            style={{ minHeight: 84, textAlignVertical: 'top' }}
+            accessibilityLabel={t('smartImport.freeText')}
+          />
+          <Text variant="caption" faint style={{ textAlign: 'right' }}>
+            {`${text.length.toLocaleString('en-US')} / ${SMART_TEXT_MAX.toLocaleString('en-US')}`}
+          </Text>
+        </View>
 
         {error ? <Text color={c.danger} accessibilityLiveRegion="polite">{error}</Text> : null}
         {note ? <Text color={c.primary}>{note}</Text> : null}
-        <Button title={busy ? t('smartImport.parsing') : t('smartImport.parse')} icon="sparkles" onPress={parse} disabled={!canParse} loading={busy} />
-        <Text variant="caption" faint center>
-          {t('smartImport.limitNote', { count: SMART_DAILY_LIMIT })}
-        </Text>
+        <View>
+          <Button title={busy ? t('smartImport.parsing') : t('smartImport.parse')} icon="sparkles" onPress={parse} disabled={!canParse} loading={busy} />
+          <Toast text={toast} onDone={() => setToast(null)} />
+        </View>
       </View>
     </Sheet>
   );
@@ -374,4 +393,68 @@ function chooseFile(accept: string): Promise<File | null> {
     input.addEventListener('cancel', () => resolve(null));
     input.click();
   });
+}
+
+
+/** A short message floating just above the parse button; taps pass through, it fades out by itself. */
+function Toast({ text, onDone }: { text: string | null; onDone: () => void }) {
+  const c = useColors();
+  const anim = useRef(new Animated.Value(0)).current;
+  const [shown, setShown] = useState(text);
+  if (text && text !== shown) setShown(text);
+  useEffect(() => {
+    if (!text) return;
+    const native = Platform.OS !== 'web';
+    Animated.timing(anim, { toValue: 1, duration: 180, useNativeDriver: native }).start();
+    const id = setTimeout(
+      () =>
+        Animated.timing(anim, { toValue: 0, duration: 240, useNativeDriver: native }).start(() => {
+          setShown(null);
+          onDone();
+        }),
+      4500,
+    );
+    return () => clearTimeout(id);
+  }, [text]);
+  if (!shown) return null;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
+      style={{
+        position: 'absolute',
+        bottom: '100%',
+        start: 0,
+        end: 0,
+        marginBottom: space.sm,
+        alignItems: 'center',
+        opacity: anim,
+        transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }],
+      }}
+    >
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.sm,
+          maxWidth: '100%',
+          paddingVertical: space.sm,
+          paddingHorizontal: space.md,
+          borderRadius: radius.md,
+          backgroundColor: c.text,
+          shadowColor: '#000',
+          shadowOpacity: 0.2,
+          shadowRadius: 10,
+          shadowOffset: { width: 0, height: 3 },
+          elevation: 6,
+        }}
+      >
+        <Ionicons name="time-outline" size={16} color={c.card} />
+        <Text variant="caption" color={c.card} style={{ flexShrink: 1, fontWeight: '600' }}>
+          {shown}
+        </Text>
+      </View>
+    </Animated.View>
+  );
 }

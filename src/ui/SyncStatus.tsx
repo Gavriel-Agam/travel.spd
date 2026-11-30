@@ -1,20 +1,23 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Platform, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useOnline } from '@/hooks/useOutboxSync';
 import { useT } from '@/i18n';
 import { applyAppUpdate, useAppUpdateReady } from '@/lib/appUpdate';
 import { readableOn } from '@/lib/contrast';
 import { useOutbox, useSyncFlash } from '@/store/outbox';
-import { space, useColors } from '@/theme';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { radius, space, useColors } from '@/theme';
 import { Text, type IconName } from './primitives';
 
 const FLASH_MS = 3000;
 
 /**
- * A full-width strip pinned to the very top of the screen, above every screen's
- * own header (the trip name on Home), flush with the top edge:
+ * A small pill floating over the top of the screen (under the status bar). It
+ * sits above the page, never in its flow, so showing or hiding it never moves
+ * anything; it fades and slides in and out, and taps pass through it unless it
+ * has an action:
  * - offline: "showing saved data", plus how many changes are waiting;
  * - back online: "syncing…" while queued changes are sent;
  * - then "all synced" for a few seconds;
@@ -44,44 +47,86 @@ export function SyncBar({ tripId }: { tripId: string }) {
     return () => clearTimeout(id);
   }, [flashedAt, flashing]);
 
-  if (failed > 0) return <Strip text={t('sync.failed', { count: failed })} color={c.danger} icon="alert-circle" />;
-  if (!online) {
-    return <Strip text={waiting > 0 ? t('sync.offlineWaiting', { count: waiting }) : t('sync.offline')} color={c.warning} icon="cloud-offline-outline" />;
-  }
-  if (waiting > 0) return <Strip text={t('sync.syncing', { count: waiting })} color={c.primary} icon="sync" />;
-  if (updateReady) return <Strip text={t('sync.updateReady')} color={c.primary} icon="sparkles-outline" onPress={applyAppUpdate} />;
-  if (flashing) return <Strip text={t('sync.allSynced')} color={c.success} icon="checkmark-circle" />;
-  return null;
+  let state: PillState | null = null;
+  if (failed > 0) state = { text: t('sync.failed', { count: failed }), color: c.danger, icon: 'alert-circle' };
+  else if (!online) state = { text: waiting > 0 ? t('sync.offlineWaiting', { count: waiting }) : t('sync.offline'), color: c.warning, icon: 'cloud-offline-outline' };
+  else if (waiting > 0) state = { text: t('sync.syncing', { count: waiting }), color: c.primary, icon: 'sync' };
+  else if (updateReady) state = { text: t('sync.updateReady'), color: c.primary, icon: 'sparkles-outline', onPress: applyAppUpdate };
+  else if (flashing) state = { text: t('sync.allSynced'), color: c.success, icon: 'checkmark-circle' };
+  return <Pill state={state} />;
 }
 
-/** The strip itself: the state's colour edge to edge, from the top of the screen (under the status bar on a phone). */
-function Strip({ text, color, icon, onPress }: { text: string; color: string; icon: IconName; onPress?: () => void }) {
+type PillState = { text: string; color: string; icon: IconName; onPress?: () => void };
+
+/** The floating pill: keeps the last state on screen while it fades out. */
+function Pill({ state }: { state: PillState | null }) {
   const insets = useSafeAreaInsets();
-  const ink = readableOn(color);
-  const body = (
+  const still = useReducedMotion();
+  const anim = useRef(new Animated.Value(state ? 1 : 0)).current;
+  const [shown, setShown] = useState(state);
+  const visible = !!state;
+  if (state && (state.text !== shown?.text || state.color !== shown?.color)) setShown(state);
+
+  useEffect(() => {
+    Animated.timing(anim, { toValue: visible ? 1 : 0, duration: still ? 0 : visible ? 180 : 240, useNativeDriver: Platform.OS !== 'web' }).start(({ finished }) => {
+      if (finished && !visible) setShown(null);
+    });
+  }, [visible, anim, still]);
+
+  if (!shown) return null;
+  const ink = readableOn(shown.color);
+  const pill = (
     <View
       accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
       style={{
         flexDirection: 'row',
         alignItems: 'center',
-        gap: space.sm,
-        backgroundColor: color,
-        paddingTop: insets.top + 6,
-        paddingBottom: 6,
-        paddingHorizontal: space.lg,
+        gap: 6,
+        maxWidth: '100%',
+        backgroundColor: shown.color,
+        paddingVertical: 6,
+        paddingHorizontal: space.md,
+        borderRadius: radius.pill,
+        shadowColor: '#000',
+        shadowOpacity: 0.18,
+        shadowRadius: 10,
+        shadowOffset: { width: 0, height: 3 },
+        elevation: 6,
       }}
     >
-      <Ionicons name={icon} size={15} color={ink} />
-      <Text variant="caption" color={ink} style={{ flex: 1, fontWeight: '700' }} numberOfLines={2}>
-        {text}
+      <Ionicons name={shown.icon} size={14} color={ink} />
+      <Text variant="caption" color={ink} style={{ flexShrink: 1, fontWeight: '700' }} numberOfLines={1}>
+        {shown.text}
       </Text>
-      {onPress ? <Ionicons name="refresh" size={15} color={ink} /> : null}
+      {shown.onPress ? <Ionicons name="refresh" size={14} color={ink} /> : null}
     </View>
   );
-  if (!onPress) return body;
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>
-      {body}
-    </Pressable>
+    // Over the page, outside its flow: nothing below it ever moves
+    <Animated.View
+      pointerEvents="box-none"
+      style={{
+        position: 'absolute',
+        top: insets.top + 6,
+        start: 0,
+        end: 0,
+        zIndex: 1000,
+        alignItems: 'center',
+        paddingHorizontal: space.lg,
+        opacity: anim,
+        transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [-12, 0] }) }],
+      }}
+    >
+      {shown.onPress && visible ? (
+        <Pressable accessibilityRole="button" onPress={shown.onPress} style={({ pressed }) => ({ maxWidth: '100%', opacity: pressed ? 0.85 : 1 })}>
+          {pill}
+        </Pressable>
+      ) : (
+        <View pointerEvents="none" style={{ maxWidth: '100%' }}>
+          {pill}
+        </View>
+      )}
+    </Animated.View>
   );
 }

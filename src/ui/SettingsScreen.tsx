@@ -11,7 +11,10 @@ import { Image, Linking, Platform, Pressable, Share, View, type ScrollViewInstan
 import { inviteLink, sitePage, whatsappUrl } from '@/lib/inviteLink';
 import { versionLabel } from '@/lib/version';
 import { DropdownButton, type MenuItem } from '@/ui/Dropdown';
-import { checklistItem, Topbar, useThemeMenuItem } from '@/ui/Topbar';
+import { Topbar, useThemeMenuItem } from '@/ui/Topbar';
+import { ImportBadge } from '@/ui/ImportBadge';
+import { SmartImportSheet } from '@/ui/SmartImportSheet';
+import { smartImportBadge, useSmartImports } from '@/store/smartImports';
 import * as ImagePicker from 'expo-image-picker';
 import { removeMemberPhoto, removeTripCover, uploadMemberPhoto, uploadTripCover, useDeleteTrip, useInviteCode, useRemoveMember, useTripChanges, useTrips } from '@/api/queries';
 import { errorCode } from '@/lib/supabase';
@@ -31,7 +34,7 @@ import { seedDemo } from '@/lib/demoSeed';
 import i18n from '@/i18n';
 import { useIsDemo, usePrefs } from '@/store/prefs';
 import { useScrollTopOnTabTap } from '@/store/tabTap';
-import { MEMBER_COLORS, radius, space, useColors } from '@/theme';
+import { MEMBER_COLORS, radius, space, useColorMode, useColors } from '@/theme';
 import { confirmDialog, showDialog } from '@/ui/Dialog';
 import { CurrencyPicker } from '@/ui/CurrencyPicker';
 import { DateField } from '@/ui/DateField';
@@ -96,6 +99,12 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
   const [text, setText] = useState('');
   const [copied, setCopied] = useState<null | 'code' | 'message'>(null);
   const themeItem = useThemeMenuItem();
+  // Light / dark: a switch row on the main list (remembered on this device)
+  const colorMode = useColorMode();
+  const setThemeMode = usePrefs((s) => s.setThemeMode);
+  // Smart import opens its sheet from its row; a waiting import shows a badge there
+  const [importOpen, setImportOpen] = useState(false);
+  const importBadge = useSmartImports((s) => smartImportBadge(s.records, trip?.id));
   const [hasDates, setHasDates] = useState(false);
   const [start, setStart] = useState(new Date());
   const [end, setEnd] = useState(new Date());
@@ -448,8 +457,6 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
     <Card style={{ gap: 0 }}>
       <ListRow icon={<Text style={{ fontSize: 20 }}>🧳</Text>} title={trip.name} subtitle={tripRange} chevron onPress={openTripEdit} />
       <Divider />
-      <ListRow icon={<Text style={{ fontSize: 20 }}>✅</Text>} title={t('checklist.title')} chevron onPress={() => router.push('/checklist')} />
-      <Divider />
       <ListRow icon={<Text style={{ fontSize: 20 }}>🏷️</Text>} title={t('categories.manage')} chevron onPress={() => router.push('/categories')} />
       <Divider />
       <ListRow icon={<Text style={{ fontSize: 20 }}>💳</Text>} title={t('payment.manage')} chevron onPress={() => router.push('/payments')} />
@@ -579,8 +586,6 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
           menuLabel={t('menu.settingsTitle')}
           menu={[
             { key: 'tripSettings', icon: 'options-outline', label: t('menu.tripSettings'), onPress: openTripEdit },
-            checklistItem(t),
-            themeItem,
             { key: 'a11y', icon: 'accessibility-outline', label: t('legal.accessibility'), onPress: () => openPage('accessibility.html') },
             { key: 'privacy', icon: 'shield-checkmark-outline', label: t('legal.privacy'), onPress: () => openPage('privacy.html') },
             { key: 'terms', icon: 'document-text-outline', label: t('legal.terms'), onPress: () => openPage('terms.html') },
@@ -619,10 +624,28 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
             {!trip.shared ? tripsRow : null}
             {categoryRow('trip', 'briefcase', '#F59E0B', t('settings.trip'), tripRange)}
             {categoryRow('members', 'people', '#10B981', t('settings.members'), t('settings.membersCount', { count: members.length }))}
+            <ListRow icon={<Ionicons name="checkbox" size={20} color="#FFFFFF" />} iconBg="#EC4899" title={t('checklist.title')} chevron onPress={() => router.push('/checklist')} />
           </Card>
           <Card style={{ gap: 0, paddingVertical: space.sm }}>
+            <ListRow
+              icon={<Ionicons name="sparkles" size={20} color="#FFFFFF" />}
+              iconBg="#8B5CF6"
+              title={t('smartImport.title')}
+              subtitle={importBadge ? undefined : t('settings.smartImportHint')}
+              right={importBadge ? <ImportBadge status={importBadge} /> : undefined}
+              chevron
+              onPress={() => !blockedInDemo(queryClient) && setImportOpen(true)}
+            />
             {categoryRow('import', <ApplePayMark plain color={applePay.fg} />, applePay.bg, t('settings.import'), t('settings.importHint'))}
             {categoryRow('prefs', 'options', '#64748B', t('settings.prefs'), t('settings.prefsHint'))}
+            <ListRow
+              icon={<Ionicons name={colorMode === 'dark' ? 'moon' : 'sunny'} size={20} color="#FFFFFF" />}
+              iconBg={colorMode === 'dark' ? '#334155' : '#F59E0B'}
+              title={t('home.menu.theme')}
+              subtitle={t(colorMode === 'dark' ? 'home.menu.dark' : 'home.menu.light')}
+              right={<Toggle value={colorMode === 'dark'} onValueChange={(v) => setThemeMode(v ? 'dark' : 'light')} label={t('home.menu.theme')} />}
+              onPress={() => setThemeMode(colorMode === 'dark' ? 'light' : 'dark')}
+            />
             {categoryRow('legal', 'shield-checkmark', '#0EA5E9', t('legal.title'))}
           </Card>
 
@@ -637,6 +660,8 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
           </Text>
         </>
       ) : null}
+
+      <SmartImportSheet visible={importOpen} onClose={() => setImportOpen(false)} tripId={trip.id} />
 
       <Sheet visible={!!edit} onClose={() => setEdit(null)} title={edit === 'trip' ? t('settings.tripDetails') : t('settings.myName')}>
         <View style={{ padding: space.lg, gap: space.md }}>

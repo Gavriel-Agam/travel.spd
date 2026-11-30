@@ -130,10 +130,15 @@ export default function ExpenseDetails() {
         <Divider />
         {/* Where it was added: closed at first, opens a small map */}
         <LocationRow lat={e.lat} lng={e.lng} name={e.location_name} />
-        <Divider />
-        <Line label={t('details.paidBy')} value={e.paid_by_member_id === null ? t('details.jointMoney') : payer?.display_name ?? '?'} />
-        <Divider />
-        <Line label={t('details.enteredBy')} value={creator?.display_name ?? '?'} />
+        {/* A trip of one: only one person could have paid or entered it, so neither line */}
+        {members.length > 1 ? (
+          <>
+            <Divider />
+            <Line label={t('details.paidBy')} value={e.paid_by_member_id === null ? t('details.jointMoney') : payer?.display_name ?? '?'} />
+            <Divider />
+            <Line label={t('details.enteredBy')} value={creator?.display_name ?? '?'} />
+          </>
+        ) : null}
         {e.payment_method ? (
           <>
             <Divider />
@@ -197,6 +202,8 @@ export default function ExpenseDetails() {
         </Card>
       ) : null}
 
+      {/* The split: only on a trip of two or more (a trip of one has nothing to split) */}
+      {members.length > 1 ? (
       <Card>
         <Text variant="h2">{t('details.splitTitle')}</Text>
         {e.kind === 'expense' ? <NetChips nets={expenseNets({ ...e, splits: e.expense_splits })} memberById={memberById} meId={me?.id} size="md" /> : null}
@@ -216,6 +223,7 @@ export default function ExpenseDetails() {
           );
         })}
       </Card>
+      ) : null}
 
       {e.notes ? (
         <Card>

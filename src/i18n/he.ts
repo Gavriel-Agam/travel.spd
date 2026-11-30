@@ -996,6 +996,7 @@ const he: Dict = {
   settings: {
     import: '‏Apple Pay וייבוא',
     importHint: '‏Apple Pay, SMS ודף פירוט',
+    smartImportHint: 'טקסט, צילומי מסך וקבצים',
     prefs: 'העדפות',
     prefsHint: 'שפה, מיקום וכניסה מהירה',
     membersCount_one: 'משתתף אחד',

@@ -67,7 +67,7 @@ export default function RecentlyDeleted() {
               <ExpenseRow
                 expense={{ ...e, pending: undefined }}
                 category={e.category_id ? categoryById.get(e.category_id) : undefined}
-                payer={e.paid_by_member_id ? memberById.get(e.paid_by_member_id) : undefined}
+                payer={e.paid_by_member_id && memberById.size > 1 ? memberById.get(e.paid_by_member_id) : undefined}
               />
               <Row style={{ justifyContent: 'space-between' }}>
                 <Text variant="caption" muted style={{ flex: 1 }}>

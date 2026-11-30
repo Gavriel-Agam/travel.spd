@@ -26,10 +26,7 @@ import { CategoryIcon } from '@/ui/CategoryIcon';
 import { CountUpText } from '@/ui/CountUpText';
 import { DailyAverageSheet } from '@/ui/DailyAverageSheet';
 import { InfoTip } from '@/ui/InfoTip';
-import { ImportBadge } from '@/ui/ImportBadge';
-import { checklistItem, Topbar, TopbarIcon, useThemeMenuItem } from '@/ui/Topbar';
-import { SmartImportSheet } from '@/ui/SmartImportSheet';
-import { smartImportBadge, useSmartImports } from '@/store/smartImports';
+import { Topbar, TopbarIcon } from '@/ui/Topbar';
 import { ViewSelect } from '@/ui/ViewSelect';
 import { scheduleLaunchSnapshot } from '@/lib/launchSnapshot';
 import { sessionStorageKey } from '@/lib/supabase';
@@ -161,10 +158,6 @@ export default function Home() {
   const homeViews = usePrefs((s) => s.homeViews);
   const setHomeView = usePrefs((s) => s.setHomeView);
   const viewOf = (card: string): HomeView => (myStats && homeViews[card] === 'mine' ? 'mine' : 'trip');
-  const themeItem = useThemeMenuItem();
-  const [importOpen, setImportOpen] = useState(false);
-  // A Smart import waiting on this device: a dot on the gear, a badge in the menu
-  const importBadge = useSmartImports((s) => smartImportBadge(s.records, trip?.id));
 
   if (!trip) return null;
   if (data.offlineEmpty) return <OfflineNoData onRetry={data.refetch} />;
@@ -588,7 +581,7 @@ export default function Home() {
           style={{ width: '100%', height: 140, borderRadius: radius.xl, backgroundColor: c.cardAlt }}
         />
       ) : null}
-      {/* ⚙ last in the bar (top left in Hebrew): Smart import, Arrange, light / dark, Recently deleted, Filter, and what is coming */}
+      {/* ⚙ last in the bar (top left in Hebrew): Arrange, Recently deleted, Filter, Export, and what is coming. Smart import, the checklist and light / dark are rows in Settings. */}
       <Topbar
         eyebrow={
           dayN && (!trip.end_date || today <= trip.end_date)
@@ -599,18 +592,8 @@ export default function Home() {
         }
         title={trip.name}
         menuLabel={t('home.menu.title')}
-        badge={importBadge ? (importBadge === 'ready' ? c.primary : importBadge === 'error' ? c.danger : c.textMuted) : null}
         menu={[
-          {
-            key: 'smartImport',
-            icon: 'sparkles-outline',
-            label: t('home.menu.smartImport'),
-            right: importBadge ? <ImportBadge status={importBadge} /> : undefined,
-            onPress: () => setImportOpen(true),
-          },
-          checklistItem(t),
           { key: 'arrange', icon: 'swap-vertical', label: t('home.menu.arrange'), onPress: () => setArranging(true) },
-          themeItem,
           { key: 'deleted', icon: 'trash-outline', label: t('home.menu.deleted'), onPress: () => router.push('/deleted') },
           { key: 'filter', icon: 'funnel-outline', label: t('home.menu.filter'), onPress: () => router.push({ pathname: '/expenses', params: { filter: '1' } }) },
           { key: 'export', icon: 'download-outline', label: t('export.menu'), onPress: () => setExportOpen(true) },
@@ -684,7 +667,6 @@ export default function Home() {
         </Pressable>
       ) : null}
 
-      <SmartImportSheet visible={importOpen} onClose={() => setImportOpen(false)} tripId={trip.id} />
       <ExportSheet visible={exportOpen} onClose={() => setExportOpen(false)} />
       <Sheet visible={arranging} onClose={() => setArranging(false)} title={t('home.arrangeTitle')} scroll={false} dragContent={false}>
         <View style={{ padding: space.lg, gap: space.md }}>

@@ -992,6 +992,7 @@ const en = {
   settings: {
     import: 'Apple Pay & import',
     importHint: 'Apple Pay, SMS and statements',
+    smartImportHint: 'Text, screenshots and files',
     prefs: 'Preferences',
     prefsHint: 'Language, location and quick sign-in',
     membersCount_one: '1 participant',

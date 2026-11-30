@@ -59,8 +59,6 @@ export default function AppLayout() {
   if (!hasTrip && !pathname.startsWith('/onboarding') && !pathname.startsWith('/join/')) return <Redirect href="/onboarding" />;
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      {/* Offline / syncing / all synced: pinned to the top, above every screen's own header */}
-      {trip ? <SyncBar tripId={trip.id} /> : null}
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
       <Stack.Protected guard={hasTrip}>
         <Stack.Screen name="(tabs)" />
@@ -82,6 +80,8 @@ export default function AppLayout() {
       <Stack.Screen name="onboarding/join" />
       <Stack.Screen name="join/[code]" />
     </Stack>
+      {/* Offline / syncing / all synced: a pill floating over the top, outside the page's flow (nothing shifts) */}
+      {trip ? <SyncBar tripId={trip.id} /> : null}
     </View>
   );
 }

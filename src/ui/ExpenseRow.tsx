@@ -37,12 +37,12 @@ function ReceiptSheet({ path, onClose }: { path: string; onClose: () => void }) 
 /**
  * One expense: category, description and the amount in both currencies. Under
  * the description only a payer badge (when one person paid) or a sync status;
- * joint-money rows stay clean.
+ * joint-money rows stay clean, and so does every row on a trip of one.
  */
 export function ExpenseRow({
   expense,
   category,
-  payer,
+  payer: payerIn,
   recipient,
   memberById,
   meId,
@@ -67,8 +67,11 @@ export function ExpenseRow({
   const [receiptOpen, setReceiptOpen] = useState(false);
   const tag = bookingTag(expense.booking_details, lang === 'he' ? 'he-IL' : 'en-US');
   const pendingReview = expense.review_status === 'pending_review';
+  // A trip of one: there is only one possible payer, so no name and no + / − on the row
+  const solo = !!memberById && memberById.size <= 1;
+  const payer = solo ? undefined : payerIn;
   // Who gets back and who owes (two people at most, then +N), for shared expenses
-  const nets = memberById && expense.kind === 'expense' && !pendingReview ? expenseNets({ ...expense, splits: expense.expense_splits }) : [];
+  const nets = memberById && !solo && expense.kind === 'expense' && !pendingReview ? expenseNets({ ...expense, splits: expense.expense_splits }) : [];
   const title =
     expense.kind === 'settlement'
       ? t('settle.rowTitle', { name: recipient?.display_name ?? '' })

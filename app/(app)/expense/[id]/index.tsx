@@ -85,7 +85,7 @@ export default function ExpenseDetails() {
               ? t(e.pending_op === 'update' ? 'sync.detailFailedEdit' : e.pending_op === 'delete' ? 'sync.detailFailedDelete' : 'sync.detailFailed', { reason: t(`errors.${e.pending_error ?? 'unknown'}`) })
               : t('sync.detailWaiting')
           }
-          color={e.pending === 'failed' ? c.danger : c.warning}
+          color={e.pending === 'failed' ? c.danger : c.textMuted}
           icon={e.pending === 'failed' ? 'alert-circle' : 'cloud-upload-outline'}
         />
       ) : null}

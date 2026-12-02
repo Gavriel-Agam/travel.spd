@@ -49,14 +49,15 @@ export function SyncBar({ tripId }: { tripId: string }) {
 
   let state: PillState | null = null;
   if (failed > 0) state = { text: t('sync.failed', { count: failed }), color: c.danger, icon: 'alert-circle' };
-  else if (!online) state = { text: waiting > 0 ? t('sync.offlineWaiting', { count: waiting }) : t('sync.offline'), color: c.warning, icon: 'cloud-offline-outline' };
+  else if (!online) state = { text: waiting > 0 ? t('sync.offlineWaiting', { count: waiting }) : t('sync.offline'), color: c.cardAlt, ink: c.textMuted, border: c.border, icon: 'cloud-offline-outline' };
   else if (waiting > 0) state = { text: t('sync.syncing', { count: waiting }), color: c.primary, icon: 'sync' };
   else if (updateReady) state = { text: t('sync.updateReady'), color: c.primary, icon: 'sparkles-outline', onPress: applyAppUpdate };
   else if (flashing) state = { text: t('sync.allSynced'), color: c.success, icon: 'checkmark-circle' };
   return <Pill state={state} />;
 }
 
-type PillState = { text: string; color: string; icon: IconName; onPress?: () => void };
+// Offline is calm grey (working offline is normal), not a warning colour
+type PillState = { text: string; color: string; ink?: string; border?: string; icon: IconName; onPress?: () => void };
 
 /** The floating pill: keeps the last state on screen while it fades out. */
 function Pill({ state }: { state: PillState | null }) {
@@ -74,7 +75,7 @@ function Pill({ state }: { state: PillState | null }) {
   }, [visible, anim, still]);
 
   if (!shown) return null;
-  const ink = readableOn(shown.color);
+  const ink = shown.ink ?? readableOn(shown.color);
   const pill = (
     <View
       accessibilityRole="alert"
@@ -85,11 +86,13 @@ function Pill({ state }: { state: PillState | null }) {
         gap: 6,
         maxWidth: '100%',
         backgroundColor: shown.color,
+        borderWidth: shown.border ? 1 : 0,
+        borderColor: shown.border,
         paddingVertical: 6,
         paddingHorizontal: space.md,
         borderRadius: radius.pill,
         shadowColor: '#000',
-        shadowOpacity: 0.18,
+        shadowOpacity: shown.border ? 0.08 : 0.18,
         shadowRadius: 10,
         shadowOffset: { width: 0, height: 3 },
         elevation: 6,

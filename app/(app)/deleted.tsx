@@ -4,6 +4,7 @@ import { RESTORE_DAYS, useDeletedExpenses, useRestoreExpense } from '@/api/queri
 import { useTripData } from '@/hooks/useTripData';
 import { useT } from '@/i18n';
 import { goBack } from '@/lib/nav';
+import { activeCount } from '@/lib/ledger';
 import { useOutbox, type DeleteItem } from '@/store/outbox';
 import { space } from '@/theme';
 import type { Expense } from '@/types/db';
@@ -67,7 +68,7 @@ export default function RecentlyDeleted() {
               <ExpenseRow
                 expense={{ ...e, pending: undefined }}
                 category={e.category_id ? categoryById.get(e.category_id) : undefined}
-                payer={e.paid_by_member_id && memberById.size > 1 ? memberById.get(e.paid_by_member_id) : undefined}
+                payer={e.paid_by_member_id && activeCount(memberById) > 1 ? memberById.get(e.paid_by_member_id) : undefined}
               />
               <Row style={{ justifyContent: 'space-between' }}>
                 <Text variant="caption" muted style={{ flex: 1 }}>

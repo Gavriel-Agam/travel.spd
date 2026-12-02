@@ -920,8 +920,8 @@ export function PullHeader({ pull, phase }: PullState) {
         </Animated.View>
       ) : phase === 'offline' || phase === 'error' ? (
         <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <Ionicons name={phase === 'offline' ? 'cloud-offline-outline' : 'alert-circle-outline'} size={16} color={phase === 'offline' ? c.warning : c.danger} />
-          <Text variant="caption" color={phase === 'offline' ? c.warning : c.danger} style={{ fontWeight: '600' }}>
+          <Ionicons name={phase === 'offline' ? 'cloud-offline-outline' : 'alert-circle-outline'} size={16} color={phase === 'offline' ? c.textMuted : c.danger} />
+          <Text variant="caption" color={phase === 'offline' ? c.textMuted : c.danger} style={{ fontWeight: '600' }}>
             {t(phase === 'offline' ? 'pull.offline' : 'pull.failed')}
           </Text>
         </View>

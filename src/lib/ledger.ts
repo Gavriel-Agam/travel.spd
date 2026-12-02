@@ -52,3 +52,10 @@ export function pairBreakdown<E extends LedgerExpense>(expenses: readonly E[], m
   const sum = (l: PairLine<E>[]) => l.reduce((a, x) => a + x.amount, 0);
   return { youPaid, theyPaid, net: sum(youPaid) - sum(theyPaid) };
 }
+
+/** People still on the trip (a map of members also holds those removed from it). */
+export function activeCount(members: ReadonlyMap<string, { removed_at?: string | null }>): number {
+  let n = 0;
+  for (const m of members.values()) if (!m.removed_at) n++;
+  return n;
+}

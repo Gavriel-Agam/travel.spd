@@ -1,4 +1,4 @@
-import { expenseNets } from '@/lib/ledger';
+import { activeCount, expenseNets } from '@/lib/ledger';
 import { NetChips } from './NetChips';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
@@ -68,7 +68,8 @@ export function ExpenseRow({
   const tag = bookingTag(expense.booking_details, lang === 'he' ? 'he-IL' : 'en-US');
   const pendingReview = expense.review_status === 'pending_review';
   // A trip of one: there is only one possible payer, so no name and no + / − on the row
-  const solo = !!memberById && memberById.size <= 1;
+  // (memberById also holds people removed from the trip: count only current ones)
+  const solo = !!memberById && activeCount(memberById) <= 1;
   const payer = solo ? undefined : payerIn;
   // Who gets back and who owes (two people at most, then +N), for shared expenses
   const nets = memberById && !solo && expense.kind === 'expense' && !pendingReview ? expenseNets({ ...expense, splits: expense.expense_splits }) : [];
@@ -129,7 +130,7 @@ export function ExpenseRow({
                 </View>
               ) : null}
               {expense.pending ? (
-                <Text variant="caption" color={expense.pending === 'failed' ? c.danger : c.warning} numberOfLines={1}>
+                <Text variant="caption" color={expense.pending === 'failed' ? c.danger : c.textMuted} numberOfLines={1}>
                   {expense.pending === 'failed' ? t('sync.rowFailed') : t('sync.rowWaiting')}
                 </Text>
               ) : null}

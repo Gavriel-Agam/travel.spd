@@ -101,6 +101,7 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
   const themeItem = useThemeMenuItem();
   // Light / dark: a switch row on the main list (remembered on this device)
   const colorMode = useColorMode();
+  const themeMode = usePrefs((st) => st.themeMode);
   const setThemeMode = usePrefs((s) => s.setThemeMode);
   // Smart import opens its sheet from its row; a waiting import shows a badge there
   const [importOpen, setImportOpen] = useState(false);
@@ -620,13 +621,13 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
             {me ? <Ionicons name={lang === 'he' ? 'chevron-back' : 'chevron-forward'} size={18} color={c.textFaint} /> : null}
           </Card>
 
+          {/* Two groups: this trip's settings, then the app's own */}
+          <SectionHeader title={t('settings.tripSection')} />
           <Card style={{ gap: 0, paddingVertical: space.sm }}>
             {!trip.shared ? tripsRow : null}
-            {categoryRow('trip', 'briefcase', '#F59E0B', t('settings.trip'), tripRange)}
+            {categoryRow('trip', 'briefcase', '#F59E0B', t('settings.tripRow'), tripRange)}
             {categoryRow('members', 'people', '#10B981', t('settings.members'), t('settings.membersCount', { count: members.length }))}
             <ListRow icon={<Ionicons name="checkbox" size={20} color="#FFFFFF" />} iconBg="#EC4899" title={t('checklist.title')} chevron onPress={() => router.push('/checklist')} />
-          </Card>
-          <Card style={{ gap: 0, paddingVertical: space.sm }}>
             <ListRow
               icon={<Ionicons name="sparkles" size={20} color="#FFFFFF" />}
               iconBg="#8B5CF6"
@@ -636,16 +637,33 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
               chevron
               onPress={() => !blockedInDemo(queryClient) && setImportOpen(true)}
             />
+          </Card>
+          <SectionHeader title={t('settings.systemSection')} />
+          <Card style={{ gap: 0, paddingVertical: space.sm }}>
             {categoryRow('import', <ApplePayMark plain color={applePay.fg} />, applePay.bg, t('settings.import'), t('settings.importHint'))}
+            {/* Light, dark or the device's own setting (followed live until one is chosen) */}
+            <DropdownButton
+              label={t('settings.appearance')}
+              minWidth={220}
+              items={(['light', 'dark', null] as const).map((mode) => ({
+                key: mode ?? 'system',
+                icon: mode === 'light' ? 'sunny-outline' : mode === 'dark' ? 'moon-outline' : 'phone-portrait-outline',
+                label: t(mode ? `home.menu.${mode}` : 'home.menu.system'),
+                selected: themeMode === mode,
+                onPress: () => setThemeMode(mode),
+              }))}
+            >
+              {() => (
+                <ListRow
+                  icon={<Ionicons name={colorMode === 'dark' ? 'moon' : 'sunny'} size={20} color="#FFFFFF" />}
+                  iconBg={colorMode === 'dark' ? '#334155' : '#F59E0B'}
+                  title={t('settings.appearance')}
+                  subtitle={t(themeMode ? `home.menu.${themeMode}` : 'home.menu.system')}
+                  right={<Ionicons name="chevron-down" size={18} color={c.textFaint} />}
+                />
+              )}
+            </DropdownButton>
             {categoryRow('prefs', 'options', '#64748B', t('settings.prefs'), t('settings.prefsHint'))}
-            <ListRow
-              icon={<Ionicons name={colorMode === 'dark' ? 'moon' : 'sunny'} size={20} color="#FFFFFF" />}
-              iconBg={colorMode === 'dark' ? '#334155' : '#F59E0B'}
-              title={t('home.menu.theme')}
-              subtitle={t(colorMode === 'dark' ? 'home.menu.dark' : 'home.menu.light')}
-              right={<Toggle value={colorMode === 'dark'} onValueChange={(v) => setThemeMode(v ? 'dark' : 'light')} label={t('home.menu.theme')} />}
-              onPress={() => setThemeMode(colorMode === 'dark' ? 'light' : 'dark')}
-            />
             {categoryRow('legal', 'shield-checkmark', '#0EA5E9', t('legal.title'))}
           </Card>
 
@@ -922,5 +940,14 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
         }}
       />
     </Screen>
+  );
+}
+
+/** A quiet group title over a card on the main Settings list. */
+function SectionHeader({ title }: { title: string }) {
+  return (
+    <Text variant="caption" muted accessibilityRole="header" style={{ fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', paddingHorizontal: space.sm, marginTop: space.sm, marginBottom: -space.xs }}>
+      {title}
+    </Text>
   );
 }

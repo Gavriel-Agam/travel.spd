@@ -857,15 +857,18 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
             </>
           )}
           {edit === 'me' ? (
-            <Row style={{ justifyContent: 'center' }} gap={space.md}>
+            // With a photo the colour isn't seen on the avatar: greyed out, with why
+            <View style={{ gap: space.sm }}>
+            <Row style={{ justifyContent: 'center', opacity: me?.photo_path ? 0.35 : 1 }} gap={space.md}>
               {MEMBER_COLORS.map((col) => (
                 <Pressable
                   key={col}
                   accessibilityRole="radio"
                   accessibilityLabel={t('settings.myColor')}
-                  accessibilityState={{ checked: me?.color === col }}
+                  accessibilityState={{ checked: me?.color === col, disabled: !!me?.photo_path }}
+                  disabled={!!me?.photo_path}
                   style={hitArea(34)}
-                  onPress={() => me && !blockedInDemo(queryClient) && changes.updateMyMember(me.id, { color: col })}
+                  onPress={() => me && !me.photo_path && !blockedInDemo(queryClient) && changes.updateMyMember(me.id, { color: col })}
                 >
                   <View
                     style={{
@@ -880,6 +883,12 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
                 </Pressable>
               ))}
             </Row>
+            {me?.photo_path ? (
+              <Text variant="caption" muted center>
+                {t('settings.colorWithPhoto')}
+              </Text>
+            ) : null}
+            </View>
           ) : null}
           <Button
             title={t('common.save')}

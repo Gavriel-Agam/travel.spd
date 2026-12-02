@@ -139,6 +139,7 @@ _Specs for new work go here, one sub-section each: problem, goals / non-goals, U
 
 | Date | Decision |
 |---|---|
+| 2026-12-02 | Profile (השם שלי): with a photo the colour circles are greyed out and can't be tapped, with "הצבע מוצג רק בלי תמונה. כדי לבחור צבע, יש להסיר את התמונה." under them; without a photo they work as before. |
 | 2026-12-02 | Settings split into "הגדרות טיול" and "הגדרות מערכת" groups; light / dark became מראה with a third choice, לפי המכשיר. Offline status is grey instead of amber. A trip whose partner was removed counts as a trip of one for the payer badge. |
 | 2026-11-30 | Smart import sheet decluttered: one-line subtitle, one dashed "צירוף קבצים" row with a menu (screenshot / photo, camera, file) and an ⓘ for formats, a separate 3-line "שדה הזנה חופשי" box, and the daily limit only as a toast when it is reached. |
 | 2026-11-30 | Home ⚙ slimmed: Smart import, the checklist and light / dark moved to rows on the main Settings list (light / dark is a switch). The sync status is now a floating pill that never pushes the page down. Solo trips hide who paid and the + / − chips. |

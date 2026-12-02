@@ -1045,6 +1045,7 @@ const en = {
     inviteCopied: 'Invite copied, paste it in a message',
     myName: 'My name',
     myColor: 'My color',
+    colorWithPhoto: 'The color shows only without a photo. To pick one, remove the photo.',
     language: 'Language',
     languageRestart: 'Restart the app to apply the layout direction.',
     trips: 'Trips',

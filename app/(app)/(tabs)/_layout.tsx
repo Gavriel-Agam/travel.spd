@@ -36,9 +36,10 @@ function MeIcon({ focused }: { focused: boolean }) {
   const me = members.data?.find((m) => m.user_id === userId && !m.removed_at) ?? members.data?.find((m) => m.user_id === userId);
   if (!me) return <Ionicons name={focused ? 'person-circle' : 'person-circle-outline'} size={24} color={focused ? c.primary : c.textFaint} style={{ lineHeight: 24 }} />;
   return (
-    // The same 24 × 24 box as the other tabs' icons (open: a 1.5 px ring inside it)
-    <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: focused ? c.primary : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-      <Avatar name={me.display_name} color={me.color} photoPath={me.photo_path} size={focused ? 18 : 21} />
+    // Fills the 28 × 28 tab slot (a circle looks smaller than a line icon of the same box):
+    // a 25 px photo / initial inside a thin ring, the border colour, or the primary colour when open
+    <View style={{ width: 28, height: 28, borderRadius: 14, borderWidth: focused ? 1.5 : 1, borderColor: focused ? c.primary : c.border, alignItems: 'center', justifyContent: 'center' }}>
+      <Avatar name={me.display_name} color={me.color} photoPath={me.photo_path} size={25 - (focused ? 1 : 0)} />
     </View>
   );
 }
@@ -100,8 +101,9 @@ function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProp
               }}
               style={{ flex: 1, alignItems: 'center', gap: 2, minHeight: 44 }}
             >
-              {/* Every icon in the same 24 × 24 box, so the labels line up (the icon font is taller than 24 on the web) */}
-              <View style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}>
+              {/* Every icon in the same 28 × 28 slot, so the labels line up (the icon font is taller than 24 on the web);
+                  -2 px above and below keeps the bar and the labels where they were */}
+              <View style={{ width: 28, height: 28, marginVertical: -2, alignItems: 'center', justifyContent: 'center' }}>
                 {route.name === 'settings' ? <MeIcon focused={focused} /> : <Ionicons name={focused ? on : off} size={24} color={color} style={{ lineHeight: 24 }} />}
               </View>
               <Text variant="caption" color={color} style={{ fontSize: 11 }} numberOfLines={1}>

@@ -8,7 +8,7 @@ import { Platform, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '@/i18n';
 import { radius, space, useColorMode, useColors } from '@/theme';
-import { TAB_BAR_GAP, TAB_BAR_H, TabBarSpace } from '@/ui/tabBarSpace';
+import { TAB_BAR_H, TabBarSpace, tabBarBottom } from '@/ui/tabBarSpace';
 import { useExitDemo } from '@/hooks/useExitDemo';
 import { readableOn } from '@/lib/contrast';
 import { blockedInDemo } from '@/lib/demoPrompt';
@@ -35,12 +35,12 @@ function MeIcon({ focused }: { focused: boolean }) {
   const userId = useUserId();
   const members = useMembers(trip?.id);
   const me = members.data?.find((m) => m.user_id === userId && !m.removed_at) ?? members.data?.find((m) => m.user_id === userId);
-  if (!me) return <Ionicons name={focused ? 'person-circle' : 'person-circle-outline'} size={28} color={focused ? c.primary : c.textMuted} style={{ lineHeight: 28 }} />;
+  if (!me) return <Ionicons name={focused ? 'person-circle' : 'person-circle-outline'} size={30} color={focused ? c.primary : c.textMuted} style={{ lineHeight: 30 }} />;
   return (
-    // Fills the 28 × 28 tab slot (a circle looks smaller than a line icon of the same box):
+    // Fills the 30 × 30 tab slot (a circle looks smaller than a line icon of the same box):
     // the photo / initial inside a thin ring, the border colour, or the primary colour when open
-    <View style={{ width: 28, height: 28, borderRadius: 14, borderWidth: focused ? 1.5 : 1, borderColor: focused ? c.primary : c.border, alignItems: 'center', justifyContent: 'center' }}>
-      <Avatar name={me.display_name} color={me.color} photoPath={me.photo_path} size={focused ? 24 : 26} />
+    <View style={{ width: 30, height: 30, borderRadius: 15, borderWidth: focused ? 1.5 : 1, borderColor: focused ? c.primary : c.border, alignItems: 'center', justifyContent: 'center' }}>
+      <Avatar name={me.display_name} color={me.color} photoPath={me.photo_path} size={focused ? 26 : 28} />
     </View>
   );
 }
@@ -84,8 +84,8 @@ function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProp
             flexDirection: 'row',
             alignItems: 'center',
             height: TAB_BAR_H,
-            marginHorizontal: space.lg,
-            marginBottom: insets.bottom + TAB_BAR_GAP,
+            marginHorizontal: space.md,
+            marginBottom: tabBarBottom(insets.bottom),
             paddingHorizontal: 6,
             borderRadius: TAB_BAR_H / 2,
             backgroundColor: c.card + (web ? 'B8' : 'F2'),
@@ -118,17 +118,17 @@ function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProp
                 else navigateToTab(route.key);
               }}
               style={[
-                { flex: 1, height: TAB_BAR_H - 10, alignItems: 'center', justifyContent: 'center', gap: 1, borderRadius: (TAB_BAR_H - 10) / 2 },
+                { flex: 1, height: TAB_BAR_H - 12, alignItems: 'center', justifyContent: 'center', gap: 2, borderRadius: (TAB_BAR_H - 12) / 2 },
                 // The open tab: a soft pill behind its icon and label
                 focused ? { backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.10)' : 'rgba(15,23,42,0.06)' } : null,
                 web ? ({ touchAction: 'manipulation' } as object) : null,
               ]}
             >
-              {/* Every icon in the same 28 × 28 slot, so the labels line up (the icon font is taller than its size on the web) */}
-              <View style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
-                {route.name === 'settings' ? <MeIcon focused={focused} /> : <Ionicons name={focused ? on : off} size={26} color={color} style={{ lineHeight: 26 }} />}
+              {/* Every icon in the same 30 × 30 slot, so the labels line up (the icon font is taller than its size on the web) */}
+              <View style={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}>
+                {route.name === 'settings' ? <MeIcon focused={focused} /> : <Ionicons name={focused ? on : off} size={28} color={color} style={{ lineHeight: 28 }} />}
               </View>
-              <Text variant="caption" color={color} style={{ fontSize: 11, lineHeight: 14, fontWeight: focused ? '700' : '500' }} numberOfLines={1}>
+              <Text variant="caption" color={color} style={{ fontSize: 12, lineHeight: 15, fontWeight: focused ? '700' : '500' }} numberOfLines={1}>
                 {String(options.title ?? route.name)}
               </Text>
             </Pressable>
@@ -164,7 +164,7 @@ export default function TabsLayout() {
   const c = useColors();
   const insets = useSafeAreaInsets();
   return (
-    <TabBarSpace.Provider value={TAB_BAR_H + TAB_BAR_GAP + insets.bottom}>
+    <TabBarSpace.Provider value={TAB_BAR_H + tabBarBottom(insets.bottom)}>
     {/* Each tab's container is painted in the app background, so a tab opened for
         the first time never flashes white before it draws */}
     <Tabs screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.bg } }} tabBar={(props) => <TabBar {...props} />}>

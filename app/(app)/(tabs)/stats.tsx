@@ -84,6 +84,7 @@ export default function Stats() {
   const actions = useExpenseActions(trip?.id ?? '');
   const [selPayment, setSelPayment] = useState<string | null>(null);
   const [selDay, setSelDay] = useState<string | null>(null);
+  const [openTopDays, setOpenTopDays] = useState<string[]>([]);
   const [pieRange, setPieRange] = useState<PieRange>('all');
   // Day / week / month: how many periods back (negative) from the current one
   const [pieOffset, setPieOffset] = useState(0);
@@ -188,6 +189,33 @@ export default function Stats() {
     row,
   }));
   const selCountrySlice = countrySlices.find((s) => s.key === selCountry);
+  // A day's expenses, in the order they happened (opened under a "most expensive days" row)
+  const onDay = (day: string) =>
+    expenses
+      .filter((e) => e.kind === 'expense' && dayKey(e.occurred_at, trip.timezone) === day)
+      .sort((a, b) => (a.occurred_at < b.occurred_at ? -1 : 1));
+  // One of them: category icon, description, time and place, the amount; tap to open it
+  const dayLine = (e: (typeof expenses)[number]) => {
+    const cat = e.category_id ? categoryById.get(e.category_id) : undefined;
+    const time = new Date(e.occurred_at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', timeZone: trip.timezone });
+    return (
+      <Pressable
+        key={e.id}
+        accessibilityRole="button"
+        onPress={() => actions.open(e, true)}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 6, paddingHorizontal: 6, borderRadius: 8, backgroundColor: pressed ? c.cardAlt : 'transparent' })}
+      >
+        <CategoryIcon category={cat} size={16} />
+        <View style={{ flex: 1 }}>
+          <Text numberOfLines={1}>{e.description || categoryLabel(cat, t)}</Text>
+          <Text variant="caption" muted numberOfLines={1}>
+            {[time, e.location_name, e.currency !== HOME_CURRENCY ? formatMoney(e.amount_minor, e.currency, { lang }) : null].filter(Boolean).join(' · ')}
+          </Text>
+        </View>
+        <Text variant="mono">{ils(e.amount_ils_minor)}</Text>
+      </Pressable>
+    );
+  };
   const inCountry = (key: string) =>
     expenses.filter((e) => e.kind === 'expense' && (e.vat_country ?? 'none') === key).sort((a, b) => (a.occurred_at < b.occurred_at ? 1 : -1));
   const slices = pie.rows.map((row) => {
@@ -439,14 +467,31 @@ export default function Stats() {
     topDays: (
           <Card>
             <SectionHeader title={t('stats.topDays')} />
-            {stats.topDays.map((d, i) => (
-              <Row key={d.day} style={{ justifyContent: 'space-between' }}>
-                <Text>
-                  {['🥇', '🥈', '🥉'][i]} {fmtDay(d.day, { weekday: 'short', day: 'numeric', month: 'short' })}
-                </Text>
-                <Text variant="mono">{ils(d.total)}</Text>
-              </Row>
-            ))}
+            {stats.topDays.map((d, i) => {
+              const open = openTopDays.includes(d.day);
+              return (
+                <View key={d.day}>
+                  {/* Tap a day: all its expenses open under it, like the categories */}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: open }}
+                    onPress={() => setOpenTopDays((list) => (open ? list.filter((k) => k !== d.day) : [...list, d.day]))}
+                    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7, paddingHorizontal: 8, borderRadius: 10, backgroundColor: open || pressed ? c.cardAlt : 'transparent' })}
+                  >
+                    <Text style={{ flex: 1 }} numberOfLines={1}>
+                      {['🥇', '🥈', '🥉'][i]} {fmtDay(d.day, { weekday: 'short', day: 'numeric', month: 'short' })}
+                    </Text>
+                    <Text variant="mono">{ils(d.total)}</Text>
+                    <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={c.textFaint} />
+                  </Pressable>
+                  {open ? (
+                    <View style={{ marginStart: 16, marginBottom: space.sm, borderStartWidth: 2, borderStartColor: c.primary + '55', paddingStart: space.sm }}>
+                      {onDay(d.day).map(dayLine)}
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })}
           </Card>
 
     ),

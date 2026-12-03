@@ -2,8 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 // Small, dependency-free charts on react-native-svg. Every chart is tappable:
 // selecting a slice or bar reports its key so the screen can show details.
 // Time axes always run left to right, also in Hebrew.
-import { useRef, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Platform, Pressable, ScrollView, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
 import Svg, { Circle, G, Line, Path, Polyline, Rect } from 'react-native-svg';
 import { useColors } from '@/theme';
 import { Text } from './primitives';
@@ -114,14 +114,65 @@ export function BarChart({
   const scrollRef = useRef<ScrollViewInstance>(null);
   const max = Math.max(1, limit ?? 0, ...data.map((d) => d.value));
   const n = Math.max(1, data.length);
-  // Shrink bars to fit the card; only scroll (ending on today) for long trips
-  const gap = n > 14 ? 6 : 10;
+  // Shrink bars to fit the card, but not below a comfortable width: past that the
+  // chart scrolls sideways (opening on the latest days), swipe on a phone, drag with a mouse
+  const gap = n > 14 ? 8 : 10;
   const fitted = (width - gap) / n - gap;
-  barWidth = Math.max(10, Math.min(barWidth, fitted));
+  barWidth = Math.max(18, Math.min(barWidth, fitted));
   const contentWidth = Math.max(width, n * (barWidth + gap) + gap);
   const labelEvery = Math.ceil(28 / (barWidth + gap)); // skip labels that would overlap
   const chartH = height - 22; // room for labels
   const y = (v: number) => chartH - (v / max) * (chartH - 28);
+  const scrolls = contentWidth > width + 1;
+
+  // Web: drag with the mouse to scroll. While dragging, the moves don't reach the
+  // card's swipe-to-hide, and the click that ends a drag doesn't pick a bar.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !scrolls) return;
+    // React Native Web: the ScrollView ref is (or gives) the scrolling DOM element
+    const ref = scrollRef.current as unknown as ({ getScrollableNode?: () => HTMLElement } & Partial<HTMLElement>) | null;
+    const node = ref?.getScrollableNode?.() ?? (typeof HTMLElement !== 'undefined' && ref instanceof HTMLElement ? ref : null);
+    if (!node) return;
+    let start: { x: number; left: number } | null = null;
+    let dragged = false;
+    const down = (e: MouseEvent) => {
+      if (e.button !== 0) return;
+      start = { x: e.clientX, left: node.scrollLeft };
+      dragged = false;
+    };
+    const move = (e: MouseEvent) => {
+      if (!start) return;
+      const dx = e.clientX - start.x;
+      if (!dragged && Math.abs(dx) < 5) return;
+      dragged = true;
+      node.scrollLeft = start.left - dx;
+      node.style.cursor = 'grabbing';
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const swallow = (e: MouseEvent) => {
+      e.stopPropagation();
+      e.preventDefault();
+    };
+    const up = () => {
+      if (start && dragged) {
+        window.addEventListener('click', swallow, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0);
+      }
+      start = null;
+      node.style.cursor = 'grab';
+    };
+    node.style.cursor = 'grab';
+    node.addEventListener('mousedown', down);
+    node.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+    return () => {
+      node.style.cursor = '';
+      node.removeEventListener('mousedown', down);
+      node.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+    };
+  }, [scrolls, width > 0]);
 
   return (
     <View onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)} style={{ direction: 'ltr' }}>
@@ -129,8 +180,9 @@ export function BarChart({
         <ScrollView
           ref={scrollRef}
           horizontal
-          scrollEnabled={contentWidth > width}
-          showsHorizontalScrollIndicator={false}
+          scrollEnabled={scrolls}
+          showsHorizontalScrollIndicator={scrolls}
+          style={Platform.OS === 'web' ? ({ touchAction: 'pan-x pan-y', WebkitOverflowScrolling: 'touch', overscrollBehaviorX: 'contain' } as object) : undefined}
           onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
         >
           <View style={{ width: contentWidth, height }}>

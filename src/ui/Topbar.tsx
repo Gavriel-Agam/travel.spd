@@ -49,11 +49,11 @@ export const TopbarIcon = forwardRef<
 
 /**
  * The top bar of every screen: back (on pushed screens), the title, then the
- * screen's own icons and, always last, the ⚙ menu with what this screen can
- * do. The same height, type and icon slots everywhere; in Hebrew the gear is
- * top left. `search` adds 🔍 right next to the gear (one group): tapping it
+ * screen's own icons and, always last, the ⋮ menu with what this screen can
+ * do. The same height, type and icon slots everywhere; in Hebrew the ⋮ is
+ * top left. `search` adds 🔍 right next to the ⋮ (one group): tapping it
  * opens a search field across the whole top row, growing out from the 🔍
- * (from the left in Hebrew), and moves the title and the gear to a second row
+ * (from the left in Hebrew), and moves the title and the ⋮ to a second row
  * under it. ✕ in the field (or Escape) clears it and folds back to one row.
  */
 export function Topbar({
@@ -78,9 +78,9 @@ export function Topbar({
   onBack?: () => void;
   menu?: MenuItem[];
   menuLabel?: string;
-  /** A coloured dot on the gear (a Smart import waiting). */
+  /** A coloured dot on the ⋮ (a Smart import waiting). */
   badge?: string | null;
-  /** Icons before the search and gear (invite, feedback). */
+  /** Icons before the search and ⋮ (invite, feedback). */
   extra?: ReactNode;
   search?: { value: string; onChange: (v: string) => void; placeholder: string };
 }) {
@@ -93,7 +93,7 @@ export function Topbar({
   const input = useRef<TextInputInstance | null>(null);
 
   const gear = menu?.length ? (
-    <TopbarIcon ref={gearRef} icon="settings-outline" label={menuLabel ?? t('common.menu')} onPress={() => setMenuOpen(true)} expanded={menuOpen} hasPopup>
+    <TopbarIcon ref={gearRef} icon="ellipsis-vertical" label={menuLabel ?? t('common.menu')} onPress={() => setMenuOpen(true)} expanded={menuOpen} hasPopup>
       {badge ? (
         <View
           style={{
@@ -140,7 +140,7 @@ export function Topbar({
           {titleAfter}
         </View>
         {extra}
-        {/* 🔍 and ⚙ as one tight group (their 44 pt touch areas overlap a little, not their icons) */}
+        {/* 🔍 and ⋮ as one tight group (their 44 pt touch areas overlap a little, not their icons) */}
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           {search && !searchOpen ? (
             <TopbarIcon

@@ -13,7 +13,9 @@ import { readableOn } from '@/lib/contrast';
 import { blockedInDemo } from '@/lib/demoPrompt';
 import { useIsDemo } from '@/store/prefs';
 import { useTabTap } from '@/store/tabTap';
-import { Text, type IconName } from '@/ui/primitives';
+import { Avatar, Text, type IconName } from '@/ui/primitives';
+import { useActiveTrip, useMembers } from '@/api/queries';
+import { useUserId } from '@/providers/AuthProvider';
 import { VoiceCard } from '@/ui/VoiceCard';
 import { VoiceBar } from '@/ui/VoiceRecorder';
 import { SpeedDial } from '@/ui/SpeedDial';
@@ -23,8 +25,22 @@ const ICONS: Record<string, [IconName, IconName]> = {
   index: ['home-outline', 'home'],
   expenses: ['receipt-outline', 'receipt'],
   stats: ['pie-chart-outline', 'pie-chart'],
-  settings: ['settings-outline', 'settings'],
 };
+
+/** The "You" tab: your photo in a circle (your initial on your colour without one), ringed when open. */
+function MeIcon({ focused }: { focused: boolean }) {
+  const c = useColors();
+  const { trip } = useActiveTrip();
+  const userId = useUserId();
+  const members = useMembers(trip?.id);
+  const me = members.data?.find((m) => m.user_id === userId && !m.removed_at) ?? members.data?.find((m) => m.user_id === userId);
+  if (!me) return <Ionicons name={focused ? 'person-circle' : 'person-circle-outline'} size={24} color={focused ? c.primary : c.textFaint} />;
+  return (
+    <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: focused ? c.primary : 'transparent', alignItems: 'center', justifyContent: 'center', marginVertical: -1 }}>
+      <Avatar name={me.display_name} color={me.color} photoPath={me.photo_path} size={focused ? 20 : 22} />
+    </View>
+  );
+}
 
 function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
   const c = useColors();
@@ -83,7 +99,7 @@ function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProp
               }}
               style={{ flex: 1, alignItems: 'center', gap: 2, minHeight: 44 }}
             >
-              <Ionicons name={focused ? on : off} size={24} color={color} />
+              {route.name === 'settings' ? <MeIcon focused={focused} /> : <Ionicons name={focused ? on : off} size={24} color={color} />}
               <Text variant="caption" color={color} style={{ fontSize: 11 }} numberOfLines={1}>
                 {String(options.title ?? route.name)}
               </Text>
@@ -125,7 +141,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" options={{ title: t('tabs.home') }} />
       <Tabs.Screen name="expenses" options={{ title: t('tabs.expenses') }} />
       <Tabs.Screen name="stats" options={{ title: t('tabs.stats') }} />
-      <Tabs.Screen name="settings" options={{ title: t('tabs.settings') }} />
+      <Tabs.Screen name="settings" options={{ title: t('tabs.you') }} />
     </Tabs>
   );
 }

@@ -581,7 +581,7 @@ export default function Home() {
           style={{ width: '100%', height: 140, borderRadius: radius.xl, backgroundColor: c.cardAlt }}
         />
       ) : null}
-      {/* ⚙ last in the bar (top left in Hebrew): Arrange, Recently deleted, Filter, Export, and what is coming. Smart import, the checklist and light / dark are rows in Settings. */}
+      {/* ⋮ last in the bar (top left in Hebrew): Arrange, Recently deleted, Filter, Export, and what is coming. Smart import, the checklist and light / dark are rows in Settings. */}
       <Topbar
         eyebrow={
           dayN && (!trip.end_date || today <= trip.end_date)

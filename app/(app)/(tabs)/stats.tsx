@@ -23,7 +23,7 @@ import { useCardOrder, useDragScroll } from '@/hooks/useCardOrder';
 import { useScrollTopOnTabTap } from '@/store/tabTap';
 import { DateField } from '@/ui/DateField';
 import { Avatar, Card, EmptyState, ErrorView, IconButton, Loading, ScreenSkeleton, OfflineNoData, ProgressBar, Row, Screen, SectionHeader, Segmented, Text } from '@/ui/primitives';
-import { Topbar, tripSettingsItem, useThemeMenuItem } from '@/ui/Topbar';
+import { Topbar } from '@/ui/Topbar';
 import { router } from 'expo-router';
 
 // The "budget vs actual" card was removed (2026-11-12): the trip budget lives in Settings › Trip settings and on Home
@@ -69,7 +69,6 @@ function localDayKey(d: Date) {
 export default function Stats() {
   const { t, lang } = useT();
   const refreshAll = useRefreshAll();
-  const themeItem = useThemeMenuItem();
   const c = useColors();
   const data = useTripData();
   const { trip, stats, expenses, categoryById, memberById, balances, isLoading } = data;
@@ -585,15 +584,8 @@ export default function Stats() {
 
   return (
     <Screen {...drag.scrollProps} onRefresh={refreshAll} refreshEnabled={drag.scrollProps.scrollEnabled} refreshControl={<RefreshControl refreshing={data.isRefetching} onRefresh={data.refetch} />}>
-      <Topbar
-        title={t('stats.title')}
-        menuLabel={t('menu.statsTitle')}
-        menu={[
-          { key: 'settle', icon: 'swap-horizontal', label: t('menu.settle'), onPress: () => router.push('/settle') },
-          themeItem,
-          tripSettingsItem(t),
-        ]}
-      />
+      {/* No ⋮ here: settle up is on Home, light / dark and trip settings in Settings */}
+      <Topbar title={t('stats.title')} />
 
       {spendingCount === 0 ? (
         <Card>

@@ -131,7 +131,7 @@ const he: Dict = {
     tripNameRequired: 'יש להזין שם לטיול.',
     datesInvalid: 'תאריך הסיום מוקדם מתאריך ההתחלה.',
   },
-  tabs: { home: 'בית', expenses: 'הוצאות', budget: 'תקציב', stats: 'סטטיסטיקה', settings: 'הגדרות' },
+  tabs: { home: 'בית', expenses: 'הוצאות', budget: 'תקציב', stats: 'סטטיסטיקה', settings: 'הגדרות', you: 'את/ה' },
   home: {
     spent: 'סה״כ הוצאות',
     pctUsed: '{{pct}}% נוצלו',

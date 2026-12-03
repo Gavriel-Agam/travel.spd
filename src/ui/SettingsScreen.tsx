@@ -11,7 +11,7 @@ import { Image, Linking, Platform, Pressable, Share, View, type ScrollViewInstan
 import { inviteLink, sitePage, whatsappUrl } from '@/lib/inviteLink';
 import { versionLabel } from '@/lib/version';
 import { DropdownButton, type MenuItem } from '@/ui/Dropdown';
-import { Topbar, useThemeMenuItem } from '@/ui/Topbar';
+import { Topbar } from '@/ui/Topbar';
 import { ImportBadge } from '@/ui/ImportBadge';
 import { SmartImportSheet } from '@/ui/SmartImportSheet';
 import { smartImportBadge, useSmartImports } from '@/store/smartImports';
@@ -98,7 +98,6 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
   useScrollTopOnTabTap(section ? 'settings-sub' : 'settings', scrollRef);
   const [text, setText] = useState('');
   const [copied, setCopied] = useState<null | 'code' | 'message'>(null);
-  const themeItem = useThemeMenuItem();
   // Light / dark: a switch row on the main list (remembered on this device)
   const colorMode = useColorMode();
   const themeMode = usePrefs((st) => st.themeMode);
@@ -583,18 +582,10 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
   return (
     <Screen ref={scrollRef} onRefresh={refreshAll}>
       {view ? (
-        <Topbar title={sectionTitle[view]} onBack={() => goBack('/settings')} menu={[themeItem]} />
+        <Topbar title={sectionTitle[view]} onBack={() => goBack('/settings')} />
       ) : (
-        <Topbar
-          title={t('settings.title')}
-          menuLabel={t('menu.settingsTitle')}
-          menu={[
-            { key: 'tripSettings', icon: 'options-outline', label: t('menu.tripSettings'), onPress: openTripEdit },
-            { key: 'a11y', icon: 'accessibility-outline', label: t('legal.accessibility'), onPress: () => openPage('accessibility.html') },
-            { key: 'privacy', icon: 'shield-checkmark-outline', label: t('legal.privacy'), onPress: () => openPage('privacy.html') },
-            { key: 'terms', icon: 'document-text-outline', label: t('legal.terms'), onPress: () => openPage('terms.html') },
-          ]}
-        />
+        // No ⋮ here: everything it held (trip settings, legal pages, light / dark) is a row on this screen
+        <Topbar title={t('settings.title')} />
       )}
 
       {view === 'trips' ? tripsCard : null}

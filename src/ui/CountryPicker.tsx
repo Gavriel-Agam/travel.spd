@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import { countryFlag, countryName, searchCountries } from '@/lib/countries';
 import { vatRule } from '@/lib/taxFree';
@@ -13,7 +13,8 @@ import { Sheet, SheetSectionList } from './Sheet';
  * - `multi`: tap toggles, the sheet stays open (trip destinations);
  * - otherwise tap picks one and closes (an expense's location).
  * `top` (e.g. the trip's destinations) is listed first. Countries with VAT
- * refund rules show the rate.
+ * refund rules show the rate. `prefill` (the expense's current location) is
+ * put in the search box on open, selected on focus: refine it or type over it.
  */
 export function CountryPicker({
   visible,
@@ -23,6 +24,7 @@ export function CountryPicker({
   onClose,
   multi = false,
   top = [],
+  prefill,
 }: {
   visible: boolean;
   title: string;
@@ -31,11 +33,16 @@ export function CountryPicker({
   onClose: () => void;
   multi?: boolean;
   top?: readonly string[];
+  prefill?: string;
 }) {
   const c = useColors();
   const { t, lang } = useT();
   const [query, setQuery] = useState('');
   const searchDir = useTextFieldDirection(query);
+  // Each time it opens: start from the current location's name
+  useEffect(() => {
+    if (visible) setQuery(prefill ?? '');
+  }, [visible]);
 
   const sections = useMemo(() => {
     if (query.trim()) return [{ key: 'results', title: '', data: searchCountries(query, lang) }];
@@ -64,6 +71,7 @@ export function CountryPicker({
             placeholderTextColor={c.textFaint}
             autoCorrect={false}
             autoCapitalize="none"
+            selectTextOnFocus
             accessibilityLabel={t('countries.search')}
             {...(searchDir.dir ? ({ dir: searchDir.dir } as object) : null)}
             style={[{ flex: 1, height: 44, fontSize: 16, color: c.text }, searchDir.align]}

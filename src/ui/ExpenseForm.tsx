@@ -1120,6 +1120,7 @@ export function ExpenseForm({ existing }: { existing?: Expense }) {
         title={t('form.location')}
         selected={purchaseCountry ? [purchaseCountry] : []}
         top={tripCountries}
+        prefill={purchaseCountry ? countryName(purchaseCountry, lang) : undefined}
         onPick={(code) => {
           setCountryPick(code);
           setCountryManual(true);

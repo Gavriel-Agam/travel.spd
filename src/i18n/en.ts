@@ -127,7 +127,7 @@ const en = {
     tripNameRequired: 'Enter a trip name.',
     datesInvalid: 'The end date is before the start date.',
   },
-  tabs: { home: 'Home', expenses: 'Expenses', budget: 'Budget', stats: 'Statistics', settings: 'Settings' },
+  tabs: { home: 'Home', expenses: 'Expenses', budget: 'Budget', stats: 'Statistics', settings: 'Settings', you: 'You' },
   home: {
     spent: 'Total spent',
     pctUsed: '{{pct}}% used',

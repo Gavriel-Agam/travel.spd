@@ -165,7 +165,7 @@ export default function Expenses() {
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: c.bg }}>
       <TripBackdrop />
       <View style={{ paddingHorizontal: space.lg, paddingTop: space.lg, gap: space.sm }}>
-        {/* ⚙ at the end of the bar (top left in Hebrew): Filter, Recently deleted, Smart import, Trip settings; 🔍 beside it */}
+        {/* ⋮ at the end of the bar (top left in Hebrew): Filter, Recently deleted, Smart import, Trip settings; 🔍 beside it */}
         <Topbar
           title={t('expenses.title')}
           search={{ value: query, onChange: setQuery, placeholder: t('expenses.searchPlaceholder') }}

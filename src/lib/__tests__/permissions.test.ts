@@ -55,7 +55,7 @@ describe('position: ask once, reuse', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('reuses a fix from the last 30 minutes without asking the phone again', async () => {
+  it('reuses a fix from the last 10 minutes without asking the phone again', async () => {
     vi.stubGlobal('navigator', { geolocation: geo(true) });
     expect(await currentPosition()).toEqual({ lat: 13.75631, lng: 100.50182 });
     expect(await currentPosition()).toEqual({ lat: 13.75631, lng: 100.50182 });
@@ -63,7 +63,7 @@ describe('position: ask once, reuse', () => {
     expect(storedPerm('geolocation')).toBe('granted');
   });
 
-  it('asks with low accuracy and accepts a 30-minute-old fix; two callers share one request', async () => {
+  it('asks with low accuracy and accepts a 5-minute-old fix; two callers share one request', async () => {
     let opts: PositionOptions | undefined;
     let answer: ((p: unknown) => void) | null = null;
     vi.stubGlobal('navigator', {
@@ -82,7 +82,18 @@ describe('position: ask once, reuse', () => {
     expect(await a).toEqual({ lat: 1.5, lng: 2.5 });
     expect(await b).toEqual({ lat: 1.5, lng: 2.5 });
     expect(calls).toBe(1);
-    expect(opts).toEqual({ enableHighAccuracy: false, timeout: 4000, maximumAge: 30 * 60_000 });
+    expect(opts).toEqual({ enableHighAccuracy: false, timeout: 4000, maximumAge: 5 * 60_000 });
+  });
+
+  it('a quiet refresh never asks before location was allowed', async () => {
+    vi.stubGlobal('navigator', { geolocation: geo(true) });
+    expect(await currentPosition(6000, { onlyIfAllowed: true })).toBeNull();
+    expect(calls).toBe(0);
+    // Allowed once (an expense): later quiet refreshes may ask the phone
+    expect(await currentPosition()).not.toBeNull();
+    resetLastFix();
+    expect(await currentPosition(6000, { onlyIfAllowed: true })).not.toBeNull();
+    expect(calls).toBe(2);
   });
 
   it('after a refusal it does not ask again', async () => {

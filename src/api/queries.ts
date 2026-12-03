@@ -402,8 +402,8 @@ export type SaveExpenseInput = {
   review_status?: 'confirmed' | 'pending_review';
   billed_ils_minor?: number | null;
   booking_details?: Booking | null;
-  /** 0027: where each field of a voice expense came from */
-  field_sources?: FieldSources | null;
+  /** 0027: where each field of a voice expense came from; `country: 'manual'` = country chosen by hand */
+  field_sources?: FieldSources | Record<string, string> | null;
   /** 0028: where it was added (sent only when known) */
   lat?: number | null;
   lng?: number | null;

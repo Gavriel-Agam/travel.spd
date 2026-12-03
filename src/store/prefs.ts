@@ -38,8 +38,12 @@ type PrefsState = {
   setSaveLocation: (on: boolean) => void;
   /** Place names already looked up (~1 km cells), and the last place, for offline use. */
   places: Record<string, string>;
-  lastPlace: { lat: number; lng: number; name: string | null; at: number } | null;
-  notePlace: (lat: number, lng: number, name: string | null) => void;
+  /** The country (ISO code) of each looked-up cell, same keys as `places`. */
+  placeCountries: Record<string, string>;
+  lastPlace: { lat: number; lng: number; name: string | null; country?: string | null; at: number } | null;
+  notePlace: (lat: number, lng: number, name: string | null, country?: string | null) => void;
+  /** Country of a looked-up cell only (the trip's older expenses, filled in later). */
+  notePlaceCountry: (lat: number, lng: number, country: string) => void;
   /** Budget alerts closed with ×, per trip (trip id -> alert keys like "total:50"). They stay closed for that trip. */
   dismissedAlerts: Record<string, string[]>;
   dismissAlert: (tripId: string, key: string) => void;
@@ -110,21 +114,26 @@ export const usePrefs = create<PrefsState>()(
         set({ saveLocation });
       },
       places: {},
+      placeCountries: {},
       lastPlace: null,
       dismissedAlerts: {},
       dismissAlert: (tripId, key) =>
         set((s) => ({ dismissedAlerts: { ...s.dismissedAlerts, [tripId]: [...new Set([...(s.dismissedAlerts[tripId] ?? []), key])] } })),
-      notePlace: (lat, lng, name) =>
+      notePlace: (lat, lng, name, country) =>
         set((s) => {
+          const key = `${lat.toFixed(2)},${lng.toFixed(2)}`;
           const places = { ...s.places };
           if (name) {
-            places[`${lat.toFixed(2)},${lng.toFixed(2)}`] = name;
+            places[key] = name;
             // Keep the newest 200
             const keys = Object.keys(places);
             if (keys.length > 200) delete places[keys[0]];
           }
-          return { places, lastPlace: { lat, lng, name, at: Date.now() } };
+          const placeCountries = country ? keepNewest({ ...s.placeCountries, [key]: country }, 500) : s.placeCountries;
+          return { places, placeCountries, lastPlace: { lat, lng, name, country: country ?? null, at: Date.now() } };
         }),
+      notePlaceCountry: (lat, lng, country) =>
+        set((s) => ({ placeCountries: keepNewest({ ...s.placeCountries, [`${lat.toFixed(2)},${lng.toFixed(2)}`]: country }, 500) })),
       setVoiceSplit: (tripId, split) =>
         set((s) => {
           const next = { ...s.voiceSplit };
@@ -199,6 +208,7 @@ export const usePrefs = create<PrefsState>()(
         lastUsedSplit: (persisted as Partial<PrefsState>)?.lastUsedSplit ?? {},
         saveLocation: (persisted as Partial<PrefsState>)?.saveLocation ?? true,
         places: (persisted as Partial<PrefsState>)?.places ?? {},
+        placeCountries: (persisted as Partial<PrefsState>)?.placeCountries ?? {},
         lastPlace: (persisted as Partial<PrefsState>)?.lastPlace ?? null,
         dismissedAlerts: (persisted as Partial<PrefsState>)?.dismissedAlerts ?? {},
         passkeyOffered: (persisted as Partial<PrefsState>)?.passkeyOffered ?? [],
@@ -220,4 +230,11 @@ export function cachedRatesFor(rates: Record<string, RatesSnapshot>, date: strin
 /** True while the guest demo is open. */
 export function useIsDemo() {
   return usePrefs((s) => s.demo);
+}
+
+/** Drops the oldest keys past `max` (insertion order). */
+function keepNewest<T>(map: Record<string, T>, max: number): Record<string, T> {
+  const keys = Object.keys(map);
+  for (let i = 0; i < keys.length - max; i++) delete map[keys[i]];
+  return map;
 }

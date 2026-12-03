@@ -12,7 +12,7 @@ import {
 } from '@/lib/pendingChanges';
 import { applyChecklistChanges } from '@/lib/checklist';
 import { errorCode, supabase } from '@/lib/supabase';
-import { useOutbox, useSyncFlash, type ChangeItem, type CreateItem, type NewTripItem, type OutboxItem } from '@/store/outbox';
+import { useOutbox, useSyncFlash, type ChangeItem, type CreateItem, type NewTripItem, type OutboxItem, type UpdateItem } from '@/store/outbox';
 import type { Budget, Category, ChecklistItem, Member, Trip } from '@/types/db';
 import { useIsDemo } from '@/store/prefs';
 
@@ -184,6 +184,11 @@ export function useOutboxSync() {
         if (code === null) {
           if (!isExpenseItem(item)) keepInCache(qc, item as ChangeItem | NewTripItem);
           // Only if it wasn't changed again while it was being sent (that change still has to go)
+          useOutbox.getState().remove(item.clientId, item.queuedAt);
+          continue;
+        }
+        // An automatic fix the server refused (changed meanwhile): dropped, the next pass redoes it on fresh data
+        if (item.kind === 'update' && (item as UpdateItem).auto) {
           useOutbox.getState().remove(item.clientId, item.queuedAt);
           continue;
         }

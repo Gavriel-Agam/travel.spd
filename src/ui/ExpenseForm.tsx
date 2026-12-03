@@ -41,6 +41,7 @@ import { errorCode, supabase } from '@/lib/supabase';
 import { useUserId } from '@/providers/AuthProvider';
 import { editKey, useOutbox } from '@/store/outbox';
 import { placeFields, useExpenseLocation } from '@/hooks/useExpenseLocation';
+import { defaultCountry, withManualCountry } from '@/lib/expenseCountry';
 import { validCoords } from '@/lib/location';
 import { PlaceField } from './LocationRow';
 import { cachedRatesFor, usePrefs } from '@/store/prefs';
@@ -54,7 +55,7 @@ import { Sheet } from './Sheet';
 import { confirmDialog, showDialog } from './Dialog';
 import { DateField } from './DateField';
 import { Button, Chip, ClearButton, Field, IconButton, Row, Segmented, Text, Toggle, tap, useAmountTyping } from './primitives';
-import { cardFeeFor, memberFeePct, countriesForCurrency, countryForCurrency, estimateRefund, meetsVatMinimum, vatRule, withFee } from '@/lib/taxFree';
+import { cardFeeFor, memberFeePct, countriesForCurrency, estimateRefund, meetsVatMinimum, vatRule, withFee } from '@/lib/taxFree';
 import { countryFlag, countryName } from '@/lib/countries';
 import { CountryPicker } from './CountryPicker';
 import { FadeIn } from './FadeIn';
@@ -114,6 +115,8 @@ export function ExpenseForm({ existing }: { existing?: Expense }) {
   // Where the expense was (a country): picked, else the default below
   const [countryPick, setCountryPick] = useState<string | null>(existing ? existing.vat_country ?? null : null);
   const [pickCountry, setPickCountry] = useState(false);
+  // Chosen by hand (or the place removed): kept as is by the automatic country fixes
+  const [countryManual, setCountryManual] = useState(false);
   const [description, setDescription] = useState(existing?.description ?? '');
   // null = joint money: no payer, so it never creates a debt. A new expense
   // starts with whoever paid the last one (if still on the trip), else joint.
@@ -246,10 +249,12 @@ export function ExpenseForm({ existing }: { existing?: Expense }) {
 
   // Tax free: which country's rules, and the most it can get back
   const tripCountries = trip?.countries ?? [];
-  // Location: what was picked; for a new expense the last one used in this trip,
-  // else the destination that uses this currency (baht: Thailand), else the first destination
-  const byCurrency = countryForCurrency(currency, tripCountries);
-  const purchaseCountry = existing ? countryPick : countryPick ?? lastCountry ?? byCurrency ?? tripCountries[0] ?? null;
+  // Location: what was picked; for a new expense the country the phone is in now,
+  // else the destination that uses this currency (baht: Thailand), else the last
+  // one used in this trip, else the first destination
+  const purchaseCountry = existing
+    ? countryPick
+    : defaultCountry({ picked: countryPick, here: found.place?.country, currency, tripCountries, last: lastCountry });
   const vatCandidates = countriesForCurrency(currency, tripCountries);
   const isShopping = allCategories.find((x) => x.id === categoryId)?.key === 'shopping';
   const showTaxFree = taxFree || (isShopping && (vatCandidates.length > 0 || !!vatRule(purchaseCountry)));
@@ -410,6 +415,8 @@ export function ExpenseForm({ existing }: { existing?: Expense }) {
       splits: toSplitEntries(effectiveSplit, payerId),
       // Where a new expense was added (when the phone knew in time)
       ...(existing ? (placeCleared ? { lat: null, lng: null, location_name: null } : {}) : placeFields(place)),
+      // Country chosen by hand: no automatic fix changes it later
+      ...(countryManual || placeCleared ? { field_sources: withManualCountry(existing?.field_sources) } : {}),
       // Saving a payment a Shortcut added confirms it
       ...(existing?.review_status === 'pending_review' ? { review_status: 'confirmed' as const } : {}),
     });
@@ -1113,7 +1120,10 @@ export function ExpenseForm({ existing }: { existing?: Expense }) {
         title={t('form.location')}
         selected={purchaseCountry ? [purchaseCountry] : []}
         top={tripCountries}
-        onPick={setCountryPick}
+        onPick={(code) => {
+          setCountryPick(code);
+          setCountryManual(true);
+        }}
         onClose={() => setPickCountry(false)}
       />
       <CurrencyPicker

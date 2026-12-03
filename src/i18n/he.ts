@@ -918,6 +918,8 @@ const he: Dict = {
     rangeOver: 'מעל {{from}}',
     topDays: 'הימים היקרים ביותר',
     byCurrency: 'לפי מטבע',
+    byCountry: 'לפי מדינה',
+    noCountry: 'ללא מדינה',
     currencyDetails: 'פירוט',
     currencyTitle: 'הוצאות לפי מטבע',
     currencyCount_one: 'מטבע אחד',

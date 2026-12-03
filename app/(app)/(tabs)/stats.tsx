@@ -10,6 +10,8 @@ import { categoryLabel, UNCATEGORIZED } from '@/lib/categories';
 import { paymentColor, paymentEntries, paymentLabel } from '@/lib/payments';
 import { getCurrency, HOME_CURRENCY } from '@/lib/currencies';
 import { formatMoney, percent } from '@/lib/money';
+import { byCountry } from '@/lib/expenseCountry';
+import { countryFlag, countryName } from '@/lib/countries';
 import { byCategoryBetween, dayKey, periodRange, spendByCurrency, type Period } from '@/lib/stats';
 import { radius, space, useColors } from '@/theme';
 import { BarChart, DonutChart, LegendRow } from '@/ui/charts';
@@ -25,15 +27,18 @@ import { Topbar, tripSettingsItem, useThemeMenuItem } from '@/ui/Topbar';
 import { router } from 'expo-router';
 
 // The "budget vs actual" card was removed (2026-11-12): the trip budget lives in Settings › Trip settings and on Home
-const STATS_SECTIONS = ['summary', 'categories', 'byDay', 'topDays', 'partners', 'payment', 'distribution', 'currency'] as const;
+const STATS_SECTIONS = ['summary', 'categories', 'countries', 'byDay', 'topDays', 'partners', 'payment', 'distribution', 'currency'] as const;
 type StatsSection = (typeof STATS_SECTIONS)[number];
 
 const NO_PAYMENT_COLOR = '#A3A7B9';
+// One colour per country row, in turn (no country: grey)
+const COUNTRY_COLORS = ['#4F7DF3', '#F59E0B', '#10B981', '#EF4444', '#8B5CF6', '#06B6D4', '#EC4899', '#84CC16'];
 
 // Names and icons of the cards, for the list of hidden ones
 const STATS_TITLES: Record<StatsSection, string> = {
   summary: 'stats.summary',
   categories: 'home.byCategory',
+  countries: 'stats.byCountry',
   byDay: 'stats.byDay',
   topDays: 'stats.topDays',
   partners: 'stats.byPartner',
@@ -44,6 +49,7 @@ const STATS_TITLES: Record<StatsSection, string> = {
 const STATS_ICONS: Record<StatsSection, string> = {
   summary: '💰',
   categories: '🏷️',
+  countries: '🌍',
   byDay: '📊',
   topDays: '🏆',
   partners: '👫',
@@ -70,6 +76,10 @@ export default function Stats() {
   const [selCategory, setSelCategory] = useState<string | null>(null);
   // Category rows opened to show their expenses
   const [openCats, setOpenCats] = useState<string[]>([]);
+  // Country rows opened the same way
+  const [openCountries, setOpenCountries] = useState<string[]>([]);
+  // Daily average opened: its split by category
+  const [avgOpen, setAvgOpen] = useState(false);
   const actions = useExpenseActions(trip?.id ?? '');
   const [selPayment, setSelPayment] = useState<string | null>(null);
   const [selDay, setSelDay] = useState<string | null>(null);
@@ -151,6 +161,27 @@ export default function Stats() {
         return d >= span.from && d <= span.to;
       })
       .sort((a, b) => (a.occurred_at < b.occurred_at ? 1 : -1));
+  // An expense under an opened row: description, day (and the paid amount), tap to open it
+  const expenseLine = (e: (typeof expenses)[number], fallback: string) => (
+    <Pressable
+      key={e.id}
+      accessibilityRole="button"
+      onPress={() => actions.open(e, true)}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 6, paddingHorizontal: 6, borderRadius: 8, backgroundColor: pressed ? c.cardAlt : 'transparent' })}
+    >
+      <View style={{ flex: 1 }}>
+        <Text numberOfLines={1}>{e.description || fallback}</Text>
+        <Text variant="caption" muted>
+          {fmtDay(dayKey(e.occurred_at, trip.timezone), { weekday: 'short', day: 'numeric', month: 'short' })}
+          {e.currency !== HOME_CURRENCY ? ` · ${formatMoney(e.amount_minor, e.currency, { lang })}` : ''}
+        </Text>
+      </View>
+      <Text variant="mono">{ils(e.amount_ils_minor)}</Text>
+    </Pressable>
+  );
+  const countries = byCountry(expenses);
+  const inCountry = (key: string) =>
+    expenses.filter((e) => e.kind === 'expense' && (e.vat_country ?? 'none') === key).sort((a, b) => (a.occurred_at < b.occurred_at ? 1 : -1));
   const slices = pie.rows.map((row) => {
     const cat = row.categoryId ? categoryById.get(row.categoryId) : undefined;
     return { key: row.categoryId ?? 'none', value: row.total, color: cat?.color ?? UNCATEGORIZED.color, row, cat };
@@ -168,8 +199,35 @@ export default function Stats() {
       <View style={{ gap: space.md }}>
           <Row gap={space.md} align="stretch">
             <Summary label={t('home.spent')} value={ils(stats.total)} />
-            <Summary label={t('home.dailyAvg')} value={ils(stats.dailyAverage)} />
+            {/* Tap: the daily average per category opens under it (tap again to close) */}
+            <Summary label={t('home.dailyAvg')} value={ils(stats.dailyAverage)} expanded={avgOpen} onPress={() => setAvgOpen((v) => !v)} />
           </Row>
+          {avgOpen ? (
+            <Card style={{ gap: space.sm }}>
+              <Text variant="label" muted>
+                {t('home.avgByCategory')}
+              </Text>
+              {stats.averageByCategory.length === 0 ? (
+                <Text muted>{t('home.avgEmpty')}</Text>
+              ) : (
+                stats.averageByCategory.map((row) => {
+                  const cat = row.categoryId ? categoryById.get(row.categoryId) : undefined;
+                  return (
+                    <View key={row.categoryId ?? 'none'} style={{ gap: 4 }}>
+                      <Row gap={space.sm}>
+                        <CategoryIcon category={cat} size={18} />
+                        <Text style={{ flex: 1, fontWeight: '600' }} numberOfLines={1}>
+                          {categoryLabel(cat, t)}
+                        </Text>
+                        <Text variant="mono">{t('home.perDay', { amount: ils(row.perDay) })}</Text>
+                      </Row>
+                      <ProgressBar value={row.pct} color={cat?.color ?? UNCATEGORIZED.color} height={6} />
+                    </View>
+                  );
+                })
+              )}
+            </Card>
+          ) : null}
           <Row gap={space.md} align="stretch">
             <Summary label={t('stats.days')} value={String(stats.daysElapsed)} />
             <Summary label={t('stats.count')} value={String(spendingCount)} />
@@ -284,23 +342,7 @@ export default function Stats() {
                     />
                     {open ? (
                       <View style={{ marginStart: 30, marginBottom: space.sm, borderStartWidth: 2, borderStartColor: s.color + '55', paddingStart: space.sm }}>
-                        {inPie(s.key).map((e) => (
-                          <Pressable
-                            key={e.id}
-                            accessibilityRole="button"
-                            onPress={() => actions.open(e, true)}
-                            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 6, paddingHorizontal: 6, borderRadius: 8, backgroundColor: pressed ? c.cardAlt : 'transparent' })}
-                          >
-                            <View style={{ flex: 1 }}>
-                              <Text numberOfLines={1}>{e.description || categoryLabel(s.cat, t)}</Text>
-                              <Text variant="caption" muted>
-                                {fmtDay(dayKey(e.occurred_at, trip.timezone), { weekday: 'short', day: 'numeric', month: 'short' })}
-                                {e.currency !== HOME_CURRENCY ? ` · ${formatMoney(e.amount_minor, e.currency, { lang })}` : ''}
-                              </Text>
-                            </View>
-                            <Text variant="mono">{ils(e.amount_ils_minor)}</Text>
-                          </Pressable>
-                        ))}
+                        {inPie(s.key).map((e) => expenseLine(e, categoryLabel(s.cat, t)))}
                       </View>
                     ) : null}
                   </View>
@@ -311,6 +353,38 @@ export default function Stats() {
             )}
           </Card>
 
+    ),
+    countries: (
+          <Card>
+            <SectionHeader title={t('stats.byCountry')} />
+            <View>
+              {countries.map((row, i) => {
+                const key = row.country ?? 'none';
+                const open = openCountries.includes(key);
+                const color = row.country ? COUNTRY_COLORS[i % COUNTRY_COLORS.length] : NO_PAYMENT_COLOR;
+                const label = row.country ? countryName(row.country, lang) : t('stats.noCountry');
+                return (
+                  <View key={key}>
+                    {/* Tap a country: its expenses open under it, like the categories */}
+                    <LegendRow
+                      color={color}
+                      icon={<Text style={{ fontSize: 15 }}>{row.country ? countryFlag(row.country) : '🏳️'}</Text>}
+                      label={label}
+                      value={ils(row.total)}
+                      pct={row.pct}
+                      expanded={open}
+                      onPress={() => setOpenCountries((list) => (open ? list.filter((k) => k !== key) : [...list, key]))}
+                    />
+                    {open ? (
+                      <View style={{ marginStart: 30, marginBottom: space.sm, borderStartWidth: 2, borderStartColor: color + '55', paddingStart: space.sm }}>
+                        {inCountry(key).map((e) => expenseLine(e, categoryLabel(e.category_id ? categoryById.get(e.category_id) : undefined, t)))}
+                      </View>
+                    ) : null}
+                  </View>
+                );
+              })}
+            </View>
+          </Card>
     ),
     byDay: (
           <Card>
@@ -563,15 +637,32 @@ export default function Stats() {
   );
 }
 
-function Summary({ label, value }: { label: string; value: string }) {
-  return (
+function Summary({ label, value, expanded, onPress }: { label: string; value: string; expanded?: boolean; onPress?: () => void }) {
+  const c = useColors();
+  const card = (
     <Card style={{ flex: 1, gap: 4 }}>
-      <Text variant="caption" muted>
-        {label}
-      </Text>
+      <Row gap={4}>
+        <Text variant="caption" muted style={{ flex: 1 }}>
+          {label}
+        </Text>
+        {onPress ? <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={14} color={c.textFaint} /> : null}
+      </Row>
       <Text variant="h2" style={{ fontSize: 20 }} numberOfLines={1} adjustsFontSizeToFit>
         {value}
       </Text>
     </Card>
+  );
+  if (!onPress) return card;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${value}`}
+      accessibilityState={{ expanded }}
+      aria-expanded={expanded}
+      onPress={onPress}
+      style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.8 : 1 })}
+    >
+      {card}
+    </Pressable>
   );
 }

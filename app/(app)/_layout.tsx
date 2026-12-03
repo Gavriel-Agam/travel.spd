@@ -8,6 +8,9 @@ import { useTripLook } from '@/store/tripLook';
 import { useOutboxSync } from '@/hooks/useOutboxSync';
 import { useSmartImportSync } from '@/hooks/useSmartImport';
 import { useVoiceSync } from '@/hooks/useVoiceExpense';
+import { useLiveLocation } from '@/hooks/useExpenseLocation';
+import { useCountryBackfill } from '@/hooks/useCountryBackfill';
+import { useT } from '@/i18n';
 import { dayKey } from '@/lib/stats';
 import { ErrorView, OfflineNoData, Screen, ScreenSkeleton } from '@/ui/primitives';
 import { useOnline } from '@/hooks/useOutboxSync';
@@ -16,6 +19,7 @@ import { useColors } from '@/theme';
 
 export default function AppLayout() {
   const c = useColors();
+  const { lang } = useT();
   const pathname = usePathname();
   const { trip, data: trips, error, fetchStatus, refetch } = useActiveTrip();
   const online = useOnline();
@@ -28,6 +32,10 @@ export default function AppLayout() {
   useSmartImportSync();
   // Voice expenses recorded offline: read them once the connection is back
   useVoiceSync();
+  // Where the phone is, kept current (app opened or back in front; never prompts by itself)
+  useLiveLocation(lang);
+  // Older expenses of the trip: the country they were really added in
+  useCountryBackfill();
   // Fetch today's rates on launch so conversion keeps working if the connection drops later
   useRates(dayKey(new Date(), trip?.timezone ?? 'UTC'));
 

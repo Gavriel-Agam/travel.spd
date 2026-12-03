@@ -1,7 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, I18nManager, Modal, Platform, Pressable, useWindowDimensions, View, type ViewInstance } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { menuPlacement } from '@/lib/menuPlacement';
 import { radius, space, useColors } from '@/theme';
 import { Text, tap, type IconName } from './primitives';
 
@@ -32,6 +34,9 @@ export type MenuItem = {
 
 type Anchor = { x: number; y: number; w: number; h: number };
 
+/** A first guess of a menu's height (rows of 48 px), until it is measured. */
+const guessHeight = (items: MenuItem[]) => items.length * 48 + space.xs * 2 + 2;
+
 /**
  * The app's one dropdown: a small card that opens under the control that
  * opened it, lined up with that control's end (its left side in Hebrew).
@@ -60,7 +65,10 @@ export function Dropdown({
 }) {
   const c = useColors();
   const win = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [pos, setPos] = useState<Anchor | null>(null);
+  // The menu's real height, once laid out (a long label takes two lines)
+  const [menuH, setMenuH] = useState<number | null>(null);
   const [hintFor, setHintFor] = useState<string | null>(null);
   const anim = useRef(new Animated.Value(0)).current;
   const menuRef = useRef<ViewInstance | null>(null);
@@ -72,6 +80,7 @@ export function Dropdown({
     if (!visible) {
       setPos(null);
       setHintFor(null);
+      setMenuH(null);
       return;
     }
     const node = anchor.current;
@@ -136,7 +145,12 @@ export function Dropdown({
       ? { right: Math.max(space.sm, win.width - (pos.x + pos.w)) }
       : { left: Math.max(space.sm, pos.x) }
     : null;
-  const top = pos ? pos.y + pos.h + 6 : 0;
+  // Opens upward when there isn't room below (e.g. Settings › Appearance near the bottom)
+  const place = pos
+    ? menuPlacement({ anchorY: pos.y, anchorH: pos.h, menuH: menuH ?? guessHeight(items), winH: win.height, insetTop: insets.top, insetBottom: insets.bottom })
+    : null;
+  const vertical = place ? (place.up ? { bottom: place.bottom } : { top: place.top }) : null;
+  const slide = place?.up ? 6 : -6;
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
@@ -149,9 +163,8 @@ export function Dropdown({
           style={[
             {
               position: 'absolute',
-              top,
               width,
-              maxHeight: win.height - top - space.lg,
+              maxHeight: place?.maxHeight,
               backgroundColor: c.card,
               borderRadius: radius.lg,
               borderWidth: 1,
@@ -163,11 +176,17 @@ export function Dropdown({
               shadowOffset: { width: 0, height: 8 },
               elevation: 8,
               opacity: anim,
-              transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [-6, 0] }) }, { scale: anim.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1] }) }],
+              transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [slide, 0] }) }, { scale: anim.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1] }) }],
             },
+            vertical,
             horizontal,
-            web ? ({ transformOrigin: `top ${endSide}`, overflowY: 'auto' } as object) : null,
+            web ? ({ transformOrigin: `${place?.up ? 'bottom' : 'top'} ${endSide}`, overflowY: 'auto' } as object) : null,
           ]}
+          onLayout={(e) => {
+            const h = Math.round(e.nativeEvent.layout.height);
+            // Measured once: its height when not squeezed by maxHeight
+            if (menuH == null && (place == null || h < place.maxHeight)) setMenuH(h);
+          }}
         >
           {items.map((item) => (
             <MenuRow

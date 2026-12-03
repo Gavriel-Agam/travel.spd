@@ -28,7 +28,8 @@ type Base = {
 };
 
 export type CreateItem = Base & { kind?: 'create'; payload: SaveExpenseInput & { client_id: string } };
-export type UpdateItem = Base & { kind: 'update'; expenseId: string; expectedVersion: number; payload: SaveExpenseInput };
+/** `auto`: an automatic fix (the country pass), dropped quietly if the server refuses it; a later edit by hand replaces the flag. */
+export type UpdateItem = Base & { kind: 'update'; expenseId: string; expectedVersion: number; payload: SaveExpenseInput; auto?: boolean };
 /** `snapshot`: the expense as it was, so Recently deleted can list it before the server has the delete. */
 export type DeleteItem = Base & { kind: 'delete'; expenseId: string; expectedVersion: number; snapshot?: Expense };
 /** Restore a deleted expense (Recently deleted); `snapshot` shows it in the lists until the server confirms. */

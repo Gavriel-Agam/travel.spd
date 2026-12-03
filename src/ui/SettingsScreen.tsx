@@ -5,7 +5,7 @@ import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/nav';
 import { onlineManager, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApplePayMark, useApplePayColors } from '@/ui/ApplePayMark';
 import { Image, Linking, Platform, Pressable, Share, View, type ScrollViewInstance } from 'react-native';
 import { inviteLink, sitePage, whatsappUrl } from '@/lib/inviteLink';
@@ -390,9 +390,11 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
   const tripsList = (bg: string) => (
     <>
       {/* Swipe a trip (right in Hebrew) for Delete: the creator confirms, anyone else is told only the creator can */}
-      {(trips.data ?? []).map((tr) => (
+      {(trips.data ?? []).map((tr, i) => (
+        <Fragment key={tr.id}>
+        {/* A thin line between trips, so each one reads as its own row */}
+        {i > 0 ? <View style={{ height: 1, backgroundColor: c.border, marginHorizontal: space.sm }} /> : null}
         <SwipeRow
-          key={tr.id}
           background={bg}
           style={{ borderRadius: radius.md }}
           actions={[
@@ -414,6 +416,7 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
             />
           )}
         </SwipeRow>
+        </Fragment>
       ))}
       <Divider />
       <ListRow icon={<Ionicons name="add" size={20} color={c.primary} />} title={t('settings.newTrip')} onPress={() => !blockedInDemo(queryClient) && router.push('/onboarding/create')} />

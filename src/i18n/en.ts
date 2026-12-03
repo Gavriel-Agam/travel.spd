@@ -914,6 +914,8 @@ const en = {
     rangeOver: 'Over {{from}}',
     topDays: 'Most expensive days',
     byCurrency: 'By currency',
+    byCountry: 'By country',
+    noCountry: 'No country',
     currencyDetails: 'Details',
     currencyTitle: 'Spending by currency',
     currencyCount_one: '{{count}} currency',

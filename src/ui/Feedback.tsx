@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Constants from 'expo-constants';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, Pressable, View } from 'react-native';
+import { Animated, Easing, Platform, Pressable, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSendFeedback } from '@/api/queries';
 import { useT } from '@/i18n';
 import { errorCode } from '@/lib/supabase';
@@ -23,7 +24,7 @@ function boxOf(node: unknown): Promise<Box | null> {
   return Promise.resolve(null);
 }
 
-/** The bell in the Home header: opens the feedback panel, and nudges when the panel collapses into it. */
+/** The support (headset) icon in the Home header: opens the feedback panel, and nudges when the panel collapses into it. */
 export function FeedbackBell() {
   const c = useColors();
   const { t } = useT();
@@ -60,17 +61,17 @@ export function FeedbackBell() {
           ],
         }}
       >
-        <Ionicons name="notifications-outline" size={21} color={c.primary} />
+        <Ionicons name="headset-outline" size={22} color={c.primary} />
       </Animated.View>
     </Pressable>
   );
 }
 
 /**
- * Panel at the top of the Home screen asking for feedback. It takes its own
- * space and pushes the screen down (nothing is covered); the space opens and
- * closes smoothly. Closing it (X, or after sending) shrinks it into the bell,
- * so people learn where to find it again.
+ * Floating panel asking for feedback, anchored just under the support icon
+ * (over the page, which never moves). Closing it (X, a tap outside, or after
+ * sending) shrinks it into the icon, so people learn where to find it again.
+ * Render it outside the scroll view, in a container that fills the screen.
  */
 export function FeedbackBanner({ tripId }: { tripId?: string | null }) {
   const c = useColors();
@@ -84,11 +85,9 @@ export function FeedbackBanner({ tripId }: { tripId?: string | null }) {
   const panel = useRef<unknown>(null);
   const v = useRef({ opacity: new Animated.Value(0), x: new Animated.Value(0), y: new Animated.Value(-16), scale: new Animated.Value(1) }).current;
   const closing = useRef(false);
-  // While open the panel sits in the page at its natural height (pushing the
-  // screen down). On close its space shrinks from that height to nothing
-  // (JS-driven: height can't use the native driver).
-  const room = useRef({ h: new Animated.Value(0), gap: new Animated.Value(0) }).current;
-  const [shrinking, setShrinking] = useState(false);
+  const insets = useSafeAreaInsets();
+  // Just under the support icon (measured on open)
+  const [top, setTop] = useState(insets.top + 60);
 
   // Open: drop in from the top
   useEffect(() => {
@@ -100,8 +99,7 @@ export function FeedbackBanner({ tripId }: { tripId?: string | null }) {
     v.y.setValue(-16);
     v.scale.setValue(1);
     v.opacity.setValue(0);
-    setShrinking(false);
-    room.gap.setValue(0);
+    void boxOf(bellNode.current).then((b) => setTop(b ? b.y + b.height + 4 : insets.top + 60));
     setVisible(true);
     Animated.parallel([
       Animated.timing(v.opacity, { toValue: 1, duration: 220, useNativeDriver: native }),
@@ -126,9 +124,6 @@ export function FeedbackBanner({ tripId }: { tripId?: string | null }) {
     const dx = from && to ? to.x + to.width / 2 - (from.x + from.width / 2) : 0;
     const dy = from && to ? to.y + to.height / 2 - (from.y + from.height / 2) : -80;
     const ease = Easing.bezier(0.55, 0, 0.75, 0.2);
-    // From here the panel's space has a fixed height that shrinks to nothing
-    room.h.setValue(from?.height ?? 0);
-    setShrinking(true);
     // Finish once: when the animation ends, or after a short safety delay if the
     // browser throttles animation frames (background tab, low-power mode)
     let done = false;
@@ -139,10 +134,6 @@ export function FeedbackBanner({ tripId }: { tripId?: string | null }) {
       useFeedback.getState().setOpen(false);
       useFeedback.getState().nudgeBell();
     };
-    Animated.parallel([
-      Animated.timing(room.h, { toValue: 0, duration: 420, easing: ease, useNativeDriver: false }),
-      Animated.timing(room.gap, { toValue: -space.lg, duration: 420, easing: ease, useNativeDriver: false }),
-    ]).start();
     Animated.parallel([
       Animated.timing(v.x, { toValue: dx, duration: 420, easing: ease, useNativeDriver: native }),
       Animated.timing(v.y, { toValue: dy, duration: 420, easing: ease, useNativeDriver: native }),
@@ -169,14 +160,21 @@ export function FeedbackBanner({ tripId }: { tripId?: string | null }) {
   if (!visible) return null;
 
   return (
-    <Animated.View style={{ height: shrinking ? room.h : undefined, marginBottom: room.gap, zIndex: 50 }}>
+    <>
+    {/* A tap outside closes it (the page stays where it is) */}
+    <Pressable accessibilityElementsHidden importantForAccessibility="no" onPress={collapse} style={[StyleSheet.absoluteFill, { zIndex: 49 }]} />
     <Animated.View
       ref={(n: unknown) => {
         panel.current = n;
       }}
       accessibilityViewIsModal={false}
       style={{
-        width: '100%',
+        position: 'absolute',
+        top,
+        start: space.lg,
+        end: space.lg,
+        zIndex: 50,
+        elevation: 12,
         maxWidth: 560,
         alignSelf: 'center',
         backgroundColor: c.card,
@@ -216,6 +214,6 @@ export function FeedbackBanner({ tripId }: { tripId?: string | null }) {
         </>
       ) : null}
     </Animated.View>
-    </Animated.View>
+    </>
   );
 }

@@ -570,8 +570,6 @@ export default function Home() {
       onRefresh={refreshAll}
       refreshEnabled={!draggingCard}
     >
-      {/* Feedback panel: takes its own space at the top and pushes the screen down */}
-      {canFeedback ? <FeedbackBanner tripId={trip.id} /> : null}
       {/* The trip photo (Settings › Trip settings) */}
       {coverUrl ? (
         <Image
@@ -721,6 +719,8 @@ export default function Home() {
         />
       ) : null}
     </Screen>
+    {/* Feedback panel: floats under the support icon, over the page (nothing moves) */}
+    {canFeedback ? <FeedbackBanner tripId={trip.id} /> : null}
     </View>
   );
 }

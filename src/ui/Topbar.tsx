@@ -73,7 +73,7 @@ export function Topbar({
   titleIcon?: ReactNode;
   /** Right after the title (e.g. an ⓘ). */
   titleAfter?: ReactNode;
-  /** A small line above the bar (Home's "Day 3"). */
+  /** A small pill right after the title (Home's "Day 3"); kept in the title row so the bar never moves. */
   eyebrow?: string;
   onBack?: () => void;
   menu?: MenuItem[];
@@ -114,11 +114,6 @@ export function Topbar({
 
   return (
     <View>
-      {eyebrow ? (
-        <Text variant="caption" muted numberOfLines={1}>
-          {eyebrow}
-        </Text>
-      ) : null}
       {search ? (
         <SearchRow
           open={searchOpen}
@@ -137,6 +132,14 @@ export function Topbar({
           <Text variant="title" numberOfLines={1} style={{ flexShrink: 1 }} accessibilityRole="header">
             {title}
           </Text>
+          {/* In the title row (not a line above it), so the bar sits at the same height on every screen */}
+          {eyebrow ? (
+            <View style={{ flexShrink: 0, maxWidth: '50%', backgroundColor: c.primarySoft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
+              <Text variant="caption" color={c.primary} numberOfLines={1} style={{ fontWeight: '600' }}>
+                {eyebrow}
+              </Text>
+            </View>
+          ) : null}
           {titleAfter}
         </View>
         {extra}

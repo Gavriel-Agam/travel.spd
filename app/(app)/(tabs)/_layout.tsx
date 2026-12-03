@@ -27,17 +27,18 @@ const ICONS: Record<string, [IconName, IconName]> = {
   stats: ['pie-chart-outline', 'pie-chart'],
 };
 
-/** The "You" tab: your photo in a circle (your initial on your colour without one), ringed when open. */
+/** The "You" tab: your photo in a circle (your initial on your colour without one), ringed when open; same box as the other icons. */
 function MeIcon({ focused }: { focused: boolean }) {
   const c = useColors();
   const { trip } = useActiveTrip();
   const userId = useUserId();
   const members = useMembers(trip?.id);
   const me = members.data?.find((m) => m.user_id === userId && !m.removed_at) ?? members.data?.find((m) => m.user_id === userId);
-  if (!me) return <Ionicons name={focused ? 'person-circle' : 'person-circle-outline'} size={24} color={focused ? c.primary : c.textFaint} />;
+  if (!me) return <Ionicons name={focused ? 'person-circle' : 'person-circle-outline'} size={24} color={focused ? c.primary : c.textFaint} style={{ lineHeight: 24 }} />;
   return (
-    <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: focused ? c.primary : 'transparent', alignItems: 'center', justifyContent: 'center', marginVertical: -1 }}>
-      <Avatar name={me.display_name} color={me.color} photoPath={me.photo_path} size={focused ? 20 : 22} />
+    // The same 24 × 24 box as the other tabs' icons (open: a 1.5 px ring inside it)
+    <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: focused ? c.primary : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+      <Avatar name={me.display_name} color={me.color} photoPath={me.photo_path} size={focused ? 18 : 21} />
     </View>
   );
 }
@@ -99,7 +100,10 @@ function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProp
               }}
               style={{ flex: 1, alignItems: 'center', gap: 2, minHeight: 44 }}
             >
-              {route.name === 'settings' ? <MeIcon focused={focused} /> : <Ionicons name={focused ? on : off} size={24} color={color} />}
+              {/* Every icon in the same 24 × 24 box, so the labels line up (the icon font is taller than 24 on the web) */}
+              <View style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}>
+                {route.name === 'settings' ? <MeIcon focused={focused} /> : <Ionicons name={focused ? on : off} size={24} color={color} style={{ lineHeight: 24 }} />}
+              </View>
               <Text variant="caption" color={color} style={{ fontSize: 11 }} numberOfLines={1}>
                 {String(options.title ?? route.name)}
               </Text>

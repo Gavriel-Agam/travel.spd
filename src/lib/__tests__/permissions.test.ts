@@ -63,7 +63,7 @@ describe('position: ask once, reuse', () => {
     expect(storedPerm('geolocation')).toBe('granted');
   });
 
-  it('asks with low accuracy and accepts a 5-minute-old fix; two callers share one request', async () => {
+  it('asks with low accuracy and accepts a fix up to 24 hours old; two callers share one request', async () => {
     let opts: PositionOptions | undefined;
     let answer: ((p: unknown) => void) | null = null;
     vi.stubGlobal('navigator', {
@@ -82,7 +82,7 @@ describe('position: ask once, reuse', () => {
     expect(await a).toEqual({ lat: 1.5, lng: 2.5 });
     expect(await b).toEqual({ lat: 1.5, lng: 2.5 });
     expect(calls).toBe(1);
-    expect(opts).toEqual({ enableHighAccuracy: false, timeout: 4000, maximumAge: 5 * 60_000 });
+    expect(opts).toEqual({ enableHighAccuracy: false, timeout: 4000, maximumAge: 24 * 60 * 60 * 1000 });
   });
 
   it('a quiet refresh never asks before location was allowed', async () => {
@@ -94,6 +94,20 @@ describe('position: ask once, reuse', () => {
     resetLastFix();
     expect(await currentPosition(6000, { onlyIfAllowed: true })).not.toBeNull();
     expect(calls).toBe(2);
+  });
+
+  it('a live refresh (allowed) only accepts a 5-minute-old fix', async () => {
+    let opts: PositionOptions | undefined;
+    vi.stubGlobal('navigator', {
+      geolocation: {
+        getCurrentPosition: (yes: (p: unknown) => void, _no: unknown, o: PositionOptions) => {
+          opts = o;
+          yes({ coords: { latitude: 1, longitude: 2 } });
+        },
+      },
+    });
+    await currentPosition(6000, { live: true });
+    expect(opts?.maximumAge).toBe(5 * 60_000);
   });
 
   it('after a refusal it does not ask again', async () => {

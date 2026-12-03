@@ -78,6 +78,8 @@ export default function Stats() {
   const [openCats, setOpenCats] = useState<string[]>([]);
   // Country rows opened the same way
   const [openCountries, setOpenCountries] = useState<string[]>([]);
+  // Country picked on the pie (or its row): highlighted, its total in the middle
+  const [selCountry, setSelCountry] = useState<string | null>(null);
   // Daily average opened: its split by category
   const [avgOpen, setAvgOpen] = useState(false);
   const actions = useExpenseActions(trip?.id ?? '');
@@ -179,7 +181,14 @@ export default function Stats() {
       <Text variant="mono">{ils(e.amount_ils_minor)}</Text>
     </Pressable>
   );
-  const countries = byCountry(expenses);
+  const countrySlices = byCountry(expenses).map((row, i) => ({
+    key: row.country ?? 'none',
+    value: row.total,
+    color: row.country ? COUNTRY_COLORS[i % COUNTRY_COLORS.length] : NO_PAYMENT_COLOR,
+    label: row.country ? countryName(row.country, lang) : t('stats.noCountry'),
+    row,
+  }));
+  const selCountrySlice = countrySlices.find((s) => s.key === selCountry);
   const inCountry = (key: string) =>
     expenses.filter((e) => e.kind === 'expense' && (e.vat_country ?? 'none') === key).sort((a, b) => (a.occurred_at < b.occurred_at ? 1 : -1));
   const slices = pie.rows.map((row) => {
@@ -357,27 +366,49 @@ export default function Stats() {
     countries: (
           <Card>
             <SectionHeader title={t('stats.byCountry')} />
+            {/* Same pie as By category: a slice per country, tap a slice or its row to pick it */}
+            <DonutChart
+              data={countrySlices}
+              selected={selCountry}
+              onSelect={setSelCountry}
+              center={
+                <>
+                  <Text variant="caption" muted center numberOfLines={1}>
+                    {selCountrySlice ? selCountrySlice.label : t('stats.total')}
+                  </Text>
+                  <Text variant="h2" center numberOfLines={1} adjustsFontSizeToFit>
+                    {ils(selCountrySlice ? selCountrySlice.value : stats.total)}
+                  </Text>
+                  {selCountrySlice ? (
+                    <Text variant="caption" muted center>
+                      {selCountrySlice.row.pct}%
+                    </Text>
+                  ) : null}
+                </>
+              }
+            />
             <View>
-              {countries.map((row, i) => {
-                const key = row.country ?? 'none';
-                const open = openCountries.includes(key);
-                const color = row.country ? COUNTRY_COLORS[i % COUNTRY_COLORS.length] : NO_PAYMENT_COLOR;
-                const label = row.country ? countryName(row.country, lang) : t('stats.noCountry');
+              {countrySlices.map((s) => {
+                const open = openCountries.includes(s.key);
                 return (
-                  <View key={key}>
+                  <View key={s.key}>
                     {/* Tap a country: its expenses open under it, like the categories */}
                     <LegendRow
-                      color={color}
-                      icon={<Text style={{ fontSize: 15 }}>{row.country ? countryFlag(row.country) : '🏳️'}</Text>}
-                      label={label}
-                      value={ils(row.total)}
-                      pct={row.pct}
+                      color={s.color}
+                      icon={<Text style={{ fontSize: 15 }}>{s.row.country ? countryFlag(s.row.country) : '🏳️'}</Text>}
+                      label={s.label}
+                      value={ils(s.value)}
+                      pct={s.row.pct}
+                      selected={selCountry === s.key}
                       expanded={open}
-                      onPress={() => setOpenCountries((list) => (open ? list.filter((k) => k !== key) : [...list, key]))}
+                      onPress={() => {
+                        setOpenCountries((list) => (open ? list.filter((k) => k !== s.key) : [...list, s.key]));
+                        setSelCountry(open ? null : s.key);
+                      }}
                     />
                     {open ? (
-                      <View style={{ marginStart: 30, marginBottom: space.sm, borderStartWidth: 2, borderStartColor: color + '55', paddingStart: space.sm }}>
-                        {inCountry(key).map((e) => expenseLine(e, categoryLabel(e.category_id ? categoryById.get(e.category_id) : undefined, t)))}
+                      <View style={{ marginStart: 30, marginBottom: space.sm, borderStartWidth: 2, borderStartColor: s.color + '55', paddingStart: space.sm }}>
+                        {inCountry(s.key).map((e) => expenseLine(e, categoryLabel(e.category_id ? categoryById.get(e.category_id) : undefined, t)))}
                       </View>
                     ) : null}
                   </View>

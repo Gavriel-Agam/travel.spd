@@ -21,14 +21,20 @@ export function canLocate(): boolean {
 }
 
 /**
- * A place this recent is reused as is (10 minutes): short, so a new expense
- * follows the person across a border, but no request per expense. Asking
- * again is not a new prompt: once location was allowed the phone answers
- * quietly (and the app never asks before the first expense).
+ * The 24-hour window (86,400,000 ms): a place and a fix this old are still
+ * used, so the phone is never asked for permission again within a day.
  */
-export const FRESH_MS = 10 * 60_000;
-/** The oldest fix the phone may answer with (from what it already knows). */
-export const MAX_AGE_MS = 5 * 60_000;
+export const FRESH_MS = 24 * 60 * 60 * 1000;
+/** A request that may show the prompt accepts a fix the phone already has from the last 24 hours. */
+export const MAX_AGE_MS = FRESH_MS;
+/**
+ * Once location is allowed, a place older than this is refreshed quietly (no
+ * prompt: the permission is already granted), so moving to another city or
+ * country within the 24 hours is still picked up.
+ */
+export const LIVE_MS = 10 * 60_000;
+/** The oldest fix a quiet refresh accepts. */
+export const LIVE_MAX_AGE_MS = 5 * 60_000;
 /** How long a quiet refresh (app opened or back in front) may take. */
 export const BACKGROUND_TIMEOUT_MS = 6000;
 /** How long the phone gets to answer; the form never waits for it. */
@@ -40,14 +46,15 @@ let pending: Promise<{ lat: number; lng: number } | null> | null = null;
 /**
  * The current position, or null (denied, unavailable, or not within `timeoutMs`).
  * A fix from the last 10 minutes is reused without asking the phone again.
- * Low accuracy and a 5-minute-old fix are accepted, so the phone answers
+ * Low accuracy and an older fix (24 hours; 5 minutes for a quiet refresh,
+ * `live`) are accepted, so the phone answers
  * from what it already knows instead of starting the GPS. Once location was
  * refused, it is not asked again (no repeated prompts); turning "Save
  * location" back on in Settings clears that.
  */
-export async function currentPosition(timeoutMs = FIX_TIMEOUT_MS, opts: { onlyIfAllowed?: boolean } = {}): Promise<{ lat: number; lng: number } | null> {
+export async function currentPosition(timeoutMs = FIX_TIMEOUT_MS, opts: { onlyIfAllowed?: boolean; live?: boolean } = {}): Promise<{ lat: number; lng: number } | null> {
   if (!canLocate()) return null;
-  if (lastFix && Date.now() - lastFix.at <= FRESH_MS) return { lat: lastFix.lat, lng: lastFix.lng };
+  if (lastFix && Date.now() - lastFix.at <= LIVE_MS) return { lat: lastFix.lat, lng: lastFix.lng };
   if (pending) return pending;
   const perm = await permState('geolocation');
   if (perm === 'denied') return null;
@@ -70,7 +77,7 @@ export async function currentPosition(timeoutMs = FIX_TIMEOUT_MS, opts: { onlyIf
         if (err.code === 1) notePerm('geolocation', 'denied');
         resolve(null);
       },
-      { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: MAX_AGE_MS },
+      { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: opts.live ? LIVE_MAX_AGE_MS : MAX_AGE_MS },
     );
   }).finally(() => {
     pending = null;

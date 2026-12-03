@@ -1,3 +1,4 @@
+import { useTabBarSpace } from '@/ui/tabBarSpace';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, RefreshControl, ScrollView, useWindowDimensions, View, type ViewInstance } from 'react-native';
@@ -33,6 +34,7 @@ import type { Expense } from '@/types/db';
 export default function Expenses() {
   const { t, lang } = useT();
   const c = useColors();
+  const tabBarSpace = useTabBarSpace();
   const data = useTripData();
   const { trip, expenses, categories, members, memberById, categoryById } = data;
   const actions = useExpenseActions(trip?.id ?? '');
@@ -256,7 +258,7 @@ export default function Expenses() {
           {...pull.touchProps}
           style={Platform.OS === 'web' ? ({ overscrollBehaviorY: 'contain' } as object) : undefined}
           refreshControl={<RefreshControl refreshing={data.isRefetching} onRefresh={data.refetch} />}
-          contentContainerStyle={{ padding: space.lg, paddingBottom: 140 }}
+          contentContainerStyle={{ padding: space.lg, paddingBottom: 140 + tabBarSpace }}
         >
           <VoiceInbox tripId={trip?.id} />
           {sections.length ? null : expenses.length === 0 ? (

@@ -33,6 +33,7 @@ import { useMemberPhotoUrl } from '@/api/queries';
 import { radius, space, useColors } from '@/theme';
 import { PULL_TRIGGER, usePullToRefresh, type PullState } from '@/hooks/usePullToRefresh';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { useTabBarSpace } from './tabBarSpace';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -160,6 +161,8 @@ export function Screen({
   const c = useColors();
   const y = useRef(0);
   const pull = usePullToRefresh(onRefresh ?? noRefresh, { getY: () => y.current, enabled: !!onRefresh && refreshEnabled });
+  // On a tab: room for the floating tab bar under the last card
+  const tabBarSpace = useTabBarSpace();
   const touch = onRefresh ? pull.touchProps : {};
   return (
     <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: c.bg }}>
@@ -167,7 +170,7 @@ export function Screen({
       {onRefresh ? <PullHeader pull={pull.pull} phase={pull.phase} /> : null}
       {scroll ? (
         <ScrollView
-          contentContainerStyle={[{ padding: space.lg, paddingBottom: 120, gap: space.lg }, contentStyle]}
+          contentContainerStyle={[{ padding: space.lg, paddingBottom: 120 + tabBarSpace, gap: space.lg }, contentStyle]}
           keyboardShouldPersistTaps="handled"
           scrollEventThrottle={16}
           {...rest}

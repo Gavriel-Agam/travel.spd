@@ -6,6 +6,7 @@ import { useT } from '@/i18n';
 import { readableOn } from '@/lib/contrast';
 import { ACTION_WIDTH, dragOffset, isHorizontalSwipe, settleOpen } from '@/lib/swipe';
 import { radius } from '@/theme';
+import { gesturesHeld } from './gestureHold';
 import { Row } from './primitives';
 
 // Action tiles: a little gap around each, so the reveal width stays ACTION_WIDTH per action
@@ -145,7 +146,7 @@ export function SwipeRow({
         // Take over from the row's tap as soon as the finger clearly moves sideways
         // (after any swipeable row inside it had its chance, with yieldToInner)
         [yieldToInner ? 'onMoveShouldSetPanResponder' : 'onMoveShouldSetPanResponderCapture']: (_e: unknown, g: { dx: number; dy: number }) =>
-          isHorizontalSwipe(g.dx, g.dy),
+          !gesturesHeld() && isHorizontalSwipe(g.dx, g.dy),
         onPanResponderGrant: () => {
           x.stopAnimation();
           setRevealed(true);

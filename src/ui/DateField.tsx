@@ -3,19 +3,22 @@ import { useState } from 'react';
 import { Platform, Pressable } from 'react-native';
 import { useT } from '@/i18n';
 import { radius, useColors } from '@/theme';
-import { Text } from './primitives';
+import { inputSurface, Text } from './primitives';
 
 /** Date or time chooser. iOS shows the compact native control; Android opens the system dialog. */
 export function DateField({
   value,
   onChange,
   mode = 'date',
+  outlined,
   minimumDate,
 }: {
   value: Date;
   onChange: (d: Date) => void;
   mode?: 'date' | 'time';
   minimumDate?: Date;
+  /** Card colour with a clear border (on a tinted surface, see inputSurface). */
+  outlined?: boolean;
 }) {
   const c = useColors();
   const { lang } = useT();
@@ -43,7 +46,7 @@ export function DateField({
     <>
       <Pressable
         onPress={() => setOpen(true)}
-        style={{ backgroundColor: c.cardAlt, borderRadius: radius.sm, paddingHorizontal: 12, paddingVertical: 8 }}
+        style={[{ backgroundColor: c.cardAlt, borderRadius: radius.sm, paddingHorizontal: 12, paddingVertical: 8 }, outlined ? inputSurface(c) : null]}
       >
         <Text variant="label">{label}</Text>
       </Pressable>

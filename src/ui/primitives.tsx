@@ -539,6 +539,18 @@ export function ClearButton({ onPress, rtl, inset = space.sm }: { onPress: () =>
   );
 }
 
+/**
+ * An editable control that stands out from the surface it sits on: the card
+ * colour, a clear border, and the accent colour as a ring while focused.
+ */
+export function inputSurface(c: { card: string; textFaint: string; primary: string; danger: string }, focused = false, error = false) {
+  return {
+    backgroundColor: c.card,
+    borderWidth: 1.5,
+    borderColor: error ? c.danger : focused ? c.primary : c.textFaint + '66',
+  } as const;
+}
+
 export function Field({
   label,
   error,
@@ -547,8 +559,11 @@ export function Field({
   amountDecimals,
   clearable = true,
   inputRef,
+  outlined,
   ...input
 }: TextInputProps & {
+  /** A white (dark: card) field with a visible border and a focus ring, for forms on a tinted surface. */
+  outlined?: boolean;
   label?: string;
   error?: string | null;
   hint?: string;
@@ -563,6 +578,7 @@ export function Field({
   const direction = useTextFieldDirection(value);
   const amount = useAmountTyping(amountDecimals ?? 0, input.onChangeText, inputRef);
   const showClear = clearable && !input.multiline && input.editable !== false && !!value && !!input.onChangeText;
+  const [focused, setFocused] = useState(false);
   // Room for the ✕ at the end of the text; centred text keeps its centre (room on both sides)
   const centred = StyleSheet.flatten(style)?.textAlign === 'center';
   const clearRoom = centred ? { paddingHorizontal: 44 } : { [direction.rtl ? 'paddingLeft' : 'paddingRight']: 44 };
@@ -580,6 +596,14 @@ export function Field({
           {...(Platform.OS === 'web' ? ({ dir: direction.dir } as object) : null)}
           ref={amountDecimals != null ? amount.ref : inputRef}
           onChangeText={amountDecimals != null ? amount.onChangeText : input.onChangeText}
+          onFocus={(e) => {
+            setFocused(true);
+            input.onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            input.onBlur?.(e);
+          }}
           style={[
             {
               minHeight: 50,
@@ -592,6 +616,7 @@ export function Field({
               borderWidth: 1,
               borderColor: error ? c.danger : 'transparent',
             } as TextStyle,
+            outlined ? inputSurface(c, focused, !!error) : null,
             direction.align,
             showClear ? clearRoom : null,
             style,

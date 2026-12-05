@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, SectionList, View, type ScrollViewProps, type SectionListProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -63,6 +64,7 @@ export function Sheet({
   height,
   scroll = true,
   dragContent = true,
+  fullScreen = false,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -75,6 +77,8 @@ export function Sheet({
   scroll?: boolean;
   /** Off for sheets whose content has its own drag gestures (the handle and title still drag). */
   dragContent?: boolean;
+  /** The whole screen (under the status bar), with ✕ at the start of the title row. */
+  fullScreen?: boolean;
 }) {
   const c = useColors();
   const { t } = useT();
@@ -152,19 +156,20 @@ export function Sheet({
   return (
     <Modal visible={visible} transparent animationType={instantHide ? 'none' : 'slide'} onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <Animated.View style={{ flex: 1, opacity: backdrop }}>
-          <Pressable style={{ flex: 1, backgroundColor: c.overlay }} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('feedback.close')} />
-        </Animated.View>
+        {fullScreen ? null : (
+          <Animated.View style={{ flex: 1, opacity: backdrop }}>
+            <Pressable style={{ flex: 1, backgroundColor: c.overlay }} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('feedback.close')} />
+          </Animated.View>
+        )}
         <Animated.View
           onLayout={(e) => setSheetH(Math.round(e.nativeEvent.layout.height))}
           {...pans.content.panHandlers}
           style={{
             backgroundColor: c.card,
-            borderTopLeftRadius: radius.xl,
-            borderTopRightRadius: radius.xl,
+            borderTopLeftRadius: fullScreen ? 0 : radius.xl,
+            borderTopRightRadius: fullScreen ? 0 : radius.xl,
             paddingBottom: insets.bottom + space.md,
-            height,
-            maxHeight: '92%',
+            ...(fullScreen ? { flex: 1, paddingTop: insets.top } : { height, maxHeight: '92%' as const }),
             transform: [{ translateY: drag }],
           }}
         >
@@ -172,7 +177,21 @@ export function Sheet({
             <View style={{ alignItems: 'center', paddingTop: 8, paddingBottom: title ? 0 : 8 }}>
               <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: c.border }} />
             </View>
-            {title ? (
+            {fullScreen ? (
+              // ✕ at the start, the title centred (a same-size spacer at the end)
+              <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.sm, paddingBottom: space.sm }}>
+                <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={onClose} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name="close" size={24} color={c.text} />
+                </Pressable>
+                <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                  <Text variant="h2" center accessibilityRole="header" numberOfLines={1}>
+                    {title}
+                  </Text>
+                  {titleAccessory}
+                </View>
+                <View style={{ width: 44 }} />
+              </View>
+            ) : title ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: space.md }}>
                 <Text variant="h2" center accessibilityRole="header">
                   {title}

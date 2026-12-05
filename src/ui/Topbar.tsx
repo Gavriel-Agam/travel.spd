@@ -7,6 +7,7 @@ import { useT } from '@/i18n';
 import { usePrefs } from '@/store/prefs';
 import { radius, space, useColorMode, useColors } from '@/theme';
 import { Dropdown, isRTL, type MenuItem } from './Dropdown';
+import { useContactItem } from './Feedback';
 import { Text, tap, useTextFieldDirection, type IconName } from './primitives';
 
 const web = Platform.OS === 'web';
@@ -91,6 +92,9 @@ export function Topbar({
   const rtl = isRTL();
   const [searchOpen, setSearchOpen] = useState(!!search?.value);
   const input = useRef<TextInputInstance | null>(null);
+  // "Contact us" closes every ⋮ menu (screens without a menu stay without one)
+  const contact = useContactItem(gearRef);
+  menu = menu?.length && contact ? [...menu, contact] : menu;
 
   const gear = menu?.length ? (
     <TopbarIcon ref={gearRef} icon="ellipsis-vertical" label={menuLabel ?? t('common.menu')} onPress={() => setMenuOpen(true)} expanded={menuOpen} hasPopup>

@@ -2,10 +2,11 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 // Small, dependency-free charts on react-native-svg. Every chart is tappable:
 // selecting a slice or bar reports its key so the screen can show details.
 // Time axes always run left to right, also in Hebrew.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { PanResponder, Platform, Pressable, ScrollView, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
 import Svg, { Circle, G, Line, Path, Polyline, Rect } from 'react-native-svg';
 import { useColors } from '@/theme';
+import { holdGestures, releaseGestures } from './gestureHold';
 import { Text } from './primitives';
 
 // ---------------------------------------------------------------- donut
@@ -124,6 +125,7 @@ export function BarChart({
   const chartH = height - 22; // room for labels
   const y = (v: number) => chartH - (v / max) * (chartH - 28);
   const scrolls = contentWidth > width + 1;
+  const [scrollX, setScrollX] = useState(0);
 
   // Web: drag with the mouse to scroll. While dragging, the moves don't reach the
   // card's swipe-to-hide, and the click that ends a drag doesn't pick a bar.
@@ -137,6 +139,7 @@ export function BarChart({
     let dragged = false;
     const down = (e: MouseEvent) => {
       if (e.button !== 0) return;
+      holdGestures();
       start = { x: e.clientX, left: node.scrollLeft };
       dragged = false;
     };
@@ -175,13 +178,23 @@ export function BarChart({
   }, [scrolls, width > 0]);
 
   return (
-    <View onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)} style={{ direction: 'ltr' }}>
+    <View
+      onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
+      // A touch here belongs to the chart: the card around it doesn't swipe to Hide or lift
+      onTouchStart={holdGestures}
+      onTouchEnd={releaseGestures}
+      onTouchCancel={releaseGestures}
+      style={{ direction: 'ltr' }}
+    >
       {width > 0 ? (
         <ScrollView
           ref={scrollRef}
           horizontal
           scrollEnabled={scrolls}
-          showsHorizontalScrollIndicator={scrolls}
+          // Our own scrollbar below, always shown (the system one fades away)
+          showsHorizontalScrollIndicator={false}
+          scrollEventThrottle={16}
+          onScroll={(e) => setScrollX(e.nativeEvent.contentOffset.x)}
           style={Platform.OS === 'web' ? ({ touchAction: 'pan-x pan-y', WebkitOverflowScrolling: 'touch', overscrollBehaviorX: 'contain' } as object) : undefined}
           onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
         >
@@ -262,6 +275,77 @@ export function BarChart({
       ) : (
         <View style={{ height }} />
       )}
+      {width > 0 && scrolls ? (
+        <ScrollBar width={width} contentWidth={contentWidth} scrollX={scrollX} onScrollTo={(x) => scrollRef.current?.scrollTo({ x, animated: false })} />
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * A horizontal scrollbar that never fades: a 10 px track with a rounded thumb,
+ * in a 28 px tall touch strip. Drag the thumb (or anywhere on the track) to
+ * scroll; a tap on the track jumps there. Left to right, as the chart.
+ */
+function ScrollBar({ width, contentWidth, scrollX, onScrollTo }: { width: number; contentWidth: number; scrollX: number; onScrollTo: (x: number) => void }) {
+  const c = useColors();
+  const maxScroll = Math.max(1, contentWidth - width);
+  const thumbW = Math.max(44, Math.round((width * width) / contentWidth));
+  const room = Math.max(1, width - thumbW);
+  const thumbX = Math.min(room, Math.max(0, (scrollX / maxScroll) * room));
+  const [active, setActive] = useState(false);
+  const live = useRef({ maxScroll, thumbW, room, thumbX, onScrollTo, base: 0 });
+  Object.assign(live.current, { maxScroll, thumbW, room, thumbX, onScrollTo });
+  const pan = useMemo(() => {
+    const clamp = (x: number) => Math.min(live.current.maxScroll, Math.max(0, x));
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: (e) => {
+        holdGestures();
+        setActive(true);
+        const L = live.current;
+        const at = e.nativeEvent.locationX;
+        // Off the thumb: jump so the thumb is centred under the finger
+        const thumb = at >= L.thumbX && at <= L.thumbX + L.thumbW ? L.thumbX : at - L.thumbW / 2;
+        L.base = clamp((thumb / L.room) * L.maxScroll);
+        L.onScrollTo(L.base);
+      },
+      onPanResponderMove: (_e, g) => {
+        const L = live.current;
+        L.onScrollTo(clamp(L.base + (g.dx * L.maxScroll) / L.room));
+      },
+      onPanResponderRelease: () => {
+        setActive(false);
+        releaseGestures();
+      },
+      onPanResponderTerminate: () => {
+        setActive(false);
+        releaseGestures();
+      },
+    });
+  }, []);
+  return (
+    <View
+      {...pan.panHandlers}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[{ height: 28, justifyContent: 'center', marginTop: 2 }, Platform.OS === 'web' ? ({ touchAction: 'none', cursor: 'pointer', userSelect: 'none' } as object) : null]}
+    >
+      <View pointerEvents="none" style={{ height: 10, borderRadius: 5, backgroundColor: c.track }}>
+        <View
+          style={{
+            position: 'absolute',
+            top: active ? -1 : 0,
+            left: thumbX,
+            width: thumbW,
+            height: active ? 12 : 10,
+            borderRadius: 6,
+            backgroundColor: c.primary,
+          }}
+        />
+      </View>
     </View>
   );
 }

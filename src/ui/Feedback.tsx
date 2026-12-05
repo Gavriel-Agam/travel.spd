@@ -6,8 +6,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSendFeedback } from '@/api/queries';
 import { useT } from '@/i18n';
 import { errorCode } from '@/lib/supabase';
+import { useAuth } from '@/providers/AuthProvider';
 import { bellNode, useFeedback } from '@/store/feedback';
+import { useIsDemo } from '@/store/prefs';
 import { radius, space, useColors } from '@/theme';
+import type { MenuItem } from './Dropdown';
 import { Button, Field, Row, Text } from './primitives';
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -24,54 +27,31 @@ function boxOf(node: unknown): Promise<Box | null> {
   return Promise.resolve(null);
 }
 
-/** The support (headset) icon in the Home header: opens the feedback panel, and nudges when the panel collapses into it. */
-export function FeedbackBell() {
-  const c = useColors();
+/**
+ * "Contact us" (headset), the last item of every ⋮ menu: opens the feedback
+ * panel under that ⋮ (signed-in accounts only, not the demo).
+ */
+export function useContactItem(anchor: { current: unknown }): MenuItem | null {
   const { t } = useT();
-  const setOpen = useFeedback((s) => s.setOpen);
-  const nudge = useFeedback((s) => s.nudge);
-  const swing = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    if (!nudge) return;
-    swing.setValue(0);
-    Animated.sequence([
-      Animated.timing(swing, { toValue: 1, duration: 90, useNativeDriver: native }),
-      Animated.timing(swing, { toValue: -1, duration: 120, useNativeDriver: native }),
-      Animated.timing(swing, { toValue: 0.6, duration: 100, useNativeDriver: native }),
-      Animated.spring(swing, { toValue: 0, useNativeDriver: native, speed: 14, bounciness: 10 }),
-    ]).start();
-  }, [nudge]);
-
-  return (
-    <Pressable
-      ref={(v) => {
-        bellNode.current = v;
-      }}
-      accessibilityRole="button"
-      accessibilityLabel={t('feedback.bell')}
-      onPress={() => setOpen(true)}
-      style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
-    >
-      <Animated.View
-        style={{
-          transform: [
-            { rotate: swing.interpolate({ inputRange: [-1, 1], outputRange: ['-18deg', '18deg'] }) },
-            { scale: swing.interpolate({ inputRange: [-1, 0, 1], outputRange: [1.15, 1, 1.15] }) },
-          ],
-        }}
-      >
-        <Ionicons name="headset-outline" size={22} color={c.primary} />
-      </Animated.View>
-    </Pressable>
-  );
+  const { session } = useAuth();
+  const demo = useIsDemo();
+  if (!session || session.user.is_anonymous || demo) return null;
+  return {
+    key: 'contact',
+    icon: 'headset-outline',
+    label: t('feedback.contact'),
+    onPress: () => {
+      bellNode.current = anchor.current;
+      useFeedback.getState().setOpen(true);
+    },
+  };
 }
 
 /**
- * Floating panel asking for feedback, anchored just under the support icon
- * (over the page, which never moves). Closing it (X, a tap outside, or after
- * sending) shrinks it into the icon, so people learn where to find it again.
- * Render it outside the scroll view, in a container that fills the screen.
+ * Floating panel asking for feedback, anchored just under the ⋮ it was opened
+ * from (over the page, which never moves). Closing it (X, a tap outside, or
+ * after sending) shrinks it into the ⋮, so people learn where to find it again.
+ * Rendered once, over every screen of the app.
  */
 export function FeedbackBanner({ tripId }: { tripId?: string | null }) {
   const c = useColors();
@@ -132,7 +112,6 @@ export function FeedbackBanner({ tripId }: { tripId?: string | null }) {
       done = true;
       setVisible(false);
       useFeedback.getState().setOpen(false);
-      useFeedback.getState().nudgeBell();
     };
     Animated.parallel([
       Animated.timing(v.x, { toValue: dx, duration: 420, easing: ease, useNativeDriver: native }),

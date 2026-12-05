@@ -10,11 +10,14 @@ export function DateField({
   value,
   onChange,
   mode = 'date',
+  outlined,
 }: {
   value: Date;
   onChange: (d: Date) => void;
   mode?: 'date' | 'time';
   minimumDate?: Date;
+  /** Card colour with a clear border (on a tinted surface, see inputSurface). */
+  outlined?: boolean;
 }) {
   const c = useColors();
   const str =
@@ -38,9 +41,11 @@ export function DateField({
       onChange(d);
     },
     style: {
-      background: c.cardAlt,
+      background: outlined ? c.card : c.cardAlt,
       color: c.text,
-      border: 'none',
+      border: outlined ? `1.5px solid ${c.textFaint}66` : 'none',
+      minHeight: outlined ? 44 : undefined,
+      boxSizing: 'border-box',
       borderRadius: 10,
       padding: '8px 12px',
       fontSize: 14,

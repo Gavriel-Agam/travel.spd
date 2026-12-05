@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { takePendingJoin } from '@/lib/inviteLink';
 import { View } from 'react-native';
 import { SyncBar } from '@/ui/SyncStatus';
+import { FeedbackBanner } from '@/ui/Feedback';
 import { useActiveTrip, useCurrencyList, useRates, useTripCoverUrl, useTripRealtime } from '@/api/queries';
 import { useTripLook } from '@/store/tripLook';
 import { useOutboxSync } from '@/hooks/useOutboxSync';
@@ -90,6 +91,8 @@ export default function AppLayout() {
     </Stack>
       {/* Offline / syncing / all synced: a pill floating over the top, outside the page's flow (nothing shifts) */}
       {trip ? <SyncBar tripId={trip.id} /> : null}
+      {/* Feedback panel (⋮ › Contact us, or by itself once after signing up): floats over the page */}
+      {trip ? <FeedbackBanner tripId={trip.id} /> : null}
     </View>
   );
 }

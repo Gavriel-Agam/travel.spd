@@ -41,7 +41,7 @@ import { DateField } from '@/ui/DateField';
 import { ImageCropper } from '@/ui/ImageCropper';
 import { Sheet } from '@/ui/Sheet';
 import { SettingsGroup } from '@/ui/SettingsGroup';
-import { Avatar, Button, Card, Chip, Divider, Field, hitArea, ListRow, Row, Screen, Text, Toggle, type IconName } from '@/ui/primitives';
+import { Avatar, Button, Card, Chip, Divider, Field, hitArea, inputSurface, ListRow, Row, Screen, Text, Toggle, type IconName } from '@/ui/primitives';
 import { CountryPicker } from '@/ui/CountryPicker';
 import { countryFlag, countryName } from '@/lib/countries';
 import { feeFromInput, feeToInput, memberFeePct, vatRule } from '@/lib/taxFree';
@@ -92,6 +92,8 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
   const signOut = useSignOut();
   const isCreator = !!trip && !trip.shared && !demo && trip.created_by === userId;
   const [edit, setEdit] = useState<null | 'trip' | 'me'>(null);
+  // Trip settings: one section of it (a row on the Trip page), or all four (opened from a link)
+  const [group, setGroup] = useState<TripGroup | null>(null);
   // Settings › Trips opens in place, under its row
   const [tripsOpen, setTripsOpen] = useState(false);
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -124,9 +126,10 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
   const [pickCurrency, setPickCurrency] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  /** Opens Trip settings with the trip's current values. */
-  function openTripEdit() {
+  /** Opens Trip settings (one section, or all of them) with the trip's current values. */
+  function openTripEdit(only: TripGroup | null = null) {
     if (!trip) return;
+    setGroup(only);
     setText(trip.name);
     setHasDates(!!trip.start_date);
     setStart(trip.start_date ? new Date(trip.start_date + 'T12:00:00') : new Date());
@@ -456,9 +459,23 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
     </View>
   );
 
+  const budgetLine = [trip.default_currency, totalBudget ? `${groupThousands(minorToInput(totalBudget, HOME_CURRENCY))} ₪` : null].filter(Boolean).join(' · ');
   const tripCard = (
     <Card style={{ gap: 0 }}>
-      <ListRow icon={<Text style={{ fontSize: 20 }}>🧳</Text>} title={trip.name} subtitle={tripRange} chevron onPress={openTripEdit} />
+      {/* The trip's four sections, each its own row (opens just that section) */}
+      <ListRow icon={<Ionicons name="information-circle-outline" size={22} color={c.primary} />} title={t('tripSettings.general')} subtitle={tripRange ?? trip.name} chevron onPress={() => openTripEdit('general')} />
+      <Divider />
+      <ListRow
+        icon={<Ionicons name="earth-outline" size={22} color={c.primary} />}
+        title={t('tripSettings.destinations')}
+        subtitle={(trip.countries ?? []).map((code) => countryName(code, lang)).join(', ') || undefined}
+        chevron
+        onPress={() => openTripEdit('destinations')}
+      />
+      <Divider />
+      <ListRow icon={<Ionicons name="wallet-outline" size={22} color={c.primary} />} title={t('tripSettings.budget')} subtitle={budgetLine} chevron onPress={() => openTripEdit('budget')} />
+      <Divider />
+      <ListRow icon={<Ionicons name="people-outline" size={22} color={c.primary} />} title={t('tripSettings.participants')} subtitle={t('settings.membersCount', { count: members.length })} chevron onPress={() => openTripEdit('participants')} />
       <Divider />
       <ListRow icon={<Text style={{ fontSize: 20 }}>🏷️</Text>} title={t('categories.manage')} chevron onPress={() => router.push('/categories')} />
       <Divider />
@@ -675,13 +692,13 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
 
       <SmartImportSheet visible={importOpen} onClose={() => setImportOpen(false)} tripId={trip.id} />
 
-      <Sheet visible={!!edit} onClose={() => setEdit(null)} title={edit === 'trip' ? t('settings.tripDetails') : t('settings.myName')}>
+      <Sheet visible={!!edit} onClose={() => setEdit(null)} title={edit === 'trip' ? (group ? t(`tripSettings.${group}`) : t('settings.tripDetails')) : t('settings.myName')}>
         <View style={{ padding: space.lg, gap: space.md }}>
           {edit === 'trip' ? (
             <>
               {/* Four groups, most used first: General, Destinations & VAT, Budget & currency, Participants */}
-              <SettingsGroup icon="information-circle-outline" title={t('tripSettings.general')}>
-                <Field label={t('settings.tripName')} value={text} onChangeText={setText} maxLength={80} />
+              {tripSection(group, 'general', 'information-circle-outline', t('tripSettings.general'), <>
+                <Field label={t('settings.tripName')} value={text} onChangeText={setText} maxLength={80} outlined />
                 <Row style={{ justifyContent: 'space-between' }}>
                   <Text variant="label" muted>
                     {t('settings.tripDates')}
@@ -692,11 +709,11 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
                   <>
                     <Row style={{ justifyContent: 'space-between' }}>
                       <Text muted>{t('onboarding.startDate')}</Text>
-                      <DateField value={start} onChange={setStart} />
+                      <DateField value={start} onChange={setStart} outlined />
                     </Row>
                     <Row style={{ justifyContent: 'space-between' }}>
                       <Text muted>{t('onboarding.endDate')}</Text>
-                      <DateField value={end} onChange={setEnd} minimumDate={start} />
+                      <DateField value={end} onChange={setEnd} minimumDate={start} outlined />
                     </Row>
                   </>
                 ) : null}
@@ -746,8 +763,8 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
                   ) : null}
                   {coverUrl ? <Image source={{ uri: coverUrl }} resizeMode="cover" style={{ width: '100%', height: 100, borderRadius: radius.md }} /> : null}
                 </View>
-              </SettingsGroup>
-              <SettingsGroup icon="earth-outline" title={t('tripSettings.destinations')}>
+              </>)}
+              {tripSection(group, 'destinations', 'earth-outline', t('tripSettings.destinations'), <>
                 {/* Destinations: the expense's location is picked from these, and they set the VAT refund rules */}
                 <View style={{ gap: space.sm }}>
                   <Text variant="label" muted>
@@ -784,15 +801,16 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
                   keyboardType="decimal-pad"
                   placeholder="0"
                   hint={t('taxFree.feeHint')}
+                  outlined
                 />
-              </SettingsGroup>
-              <SettingsGroup icon="wallet-outline" title={t('tripSettings.budget')}>
+              </>)}
+              {tripSection(group, 'budget', 'wallet-outline', t('tripSettings.budget'), <>
                 <Pressable
                   onPress={() => setPickCurrency(true)}
                   accessibilityRole="button"
                   accessibilityLabel={t('settings.tripCurrency')}
                   aria-haspopup="dialog"
-                  style={{ backgroundColor: c.card, borderRadius: radius.md, paddingHorizontal: space.md, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: space.sm }}
+                  style={[{ borderRadius: radius.md, paddingHorizontal: space.md, minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: space.sm }, inputSurface(c)]}
                 >
                   <Text variant="label" muted style={{ flex: 1 }}>
                     {t('settings.tripCurrency')}
@@ -812,12 +830,13 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
                   keyboardType="decimal-pad"
                   placeholder={t('settings.tripBudgetPlaceholder')}
                   hint={members.length < 2 ? t('settings.tripBudgetHintSolo') : t('settings.tripBudgetHint')}
+                  outlined
                 />
-              </SettingsGroup>
-              <SettingsGroup icon="people-outline" title={t('tripSettings.participants')}>
+              </>)}
+              {tripSection(group, 'participants', 'people-outline', t('tripSettings.participants'), <>
                 <Row style={{ flexWrap: 'wrap' }} gap={space.sm}>
                   {members.map((m) => (
-                    <Row key={m.id} gap={6} style={{ backgroundColor: c.card, borderRadius: 999, paddingVertical: 4, paddingStart: 4, paddingEnd: space.md }}>
+                    <Row key={m.id} gap={6} style={{ backgroundColor: group ? c.cardAlt : c.card, borderRadius: 999, paddingVertical: 4, paddingStart: 4, paddingEnd: space.md }}>
                       <Avatar name={m.display_name} color={m.color} photoPath={m.photo_path} size={28} />
                       <Text variant="caption" style={{ fontWeight: '600' }}>
                         {m.display_name}
@@ -827,7 +846,7 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
                   ))}
                 </Row>
                 {inviteRow}
-              </SettingsGroup>
+              </>)}
               {formError ? <Text color={c.danger}>{formError}</Text> : null}
             </>
           ) : (
@@ -884,6 +903,8 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
             ) : null}
             </View>
           ) : null}
+          {/* Participants has nothing to save (invites and removals act at once) */}
+          {edit === 'trip' && group === 'participants' ? null : (
           <Button
             title={t('common.save')}
             disabled={!text.trim()}
@@ -915,6 +936,7 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
               setEdit(null);
             }}
           />
+          )}
         </View>
       </Sheet>
       <CurrencyPicker visible={pickCurrency} value={currency} onSelect={setCurrency} onClose={() => setPickCurrency(false)} />
@@ -943,6 +965,28 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
         }}
       />
     </Screen>
+  );
+}
+
+type TripGroup = 'general' | 'destinations' | 'budget' | 'participants';
+
+/**
+ * One section of Trip settings: with every section shown, a titled group
+ * card; when a row opened just this one, its fields alone (the sheet's title
+ * names it). A plain function, not a component, so fields keep their focus.
+ */
+function tripSection(open: TripGroup | null, key: TripGroup, icon: IconName, title: string, body: ReactNode) {
+  if (open === null)
+    return (
+      <SettingsGroup key={key} icon={icon} title={title}>
+        {body}
+      </SettingsGroup>
+    );
+  if (open !== key) return null;
+  return (
+    <View key={key} style={{ gap: space.md }}>
+      {body}
+    </View>
   );
 }
 

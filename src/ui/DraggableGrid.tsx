@@ -16,6 +16,7 @@ import {
 } from '@/lib/homeLayout';
 import { radius as radii, space, useColors } from '@/theme';
 import { DragOutline, useHoverKey } from './DragOutline';
+import { gesturesHeld } from './gestureHold';
 import { tap } from './primitives';
 
 export type GridItem = {
@@ -148,6 +149,8 @@ export function DraggableGrid({
 
   const lift = (key: string) => {
     const g = gesture.current;
+    // Held on the chart or its scrollbar: that touch isn't a card lift
+    if (gesturesHeld()) return;
     tap();
     Object.assign(g, { key, from: live.current.keys.indexOf(key), startScroll: scroll.current.y, dx: 0, dy: 0, armed: false, active: true, granted: false, last: 0 });
     measureAll();

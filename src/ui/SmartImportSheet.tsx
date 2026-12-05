@@ -158,8 +158,8 @@ export function SmartImportSheet({ visible, onClose, tripId }: { visible: boolea
   const attachItems: MenuItem[] = [
     ...(images.length < SMART_IMAGES_MAX
       ? [
-          { key: 'image', icon: 'images-outline' as const, label: t('smartImport.pickImage'), onPress: () => void pick('library') },
           { key: 'camera', icon: 'camera-outline' as const, label: t('smartImport.takePhoto'), onPress: () => void pick('camera') },
+          { key: 'image', icon: 'images-outline' as const, label: t('smartImport.pickImage'), onPress: () => void pick('library') },
         ]
       : []),
     // Spreadsheets and documents, read on this device (browser)
@@ -170,7 +170,7 @@ export function SmartImportSheet({ visible, onClose, tripId }: { visible: boolea
   const canParse = (text.trim().length > 0 || images.length > 0) && !busy;
 
   return (
-    <Sheet visible={visible} onClose={onClose} title={`✨ ${t('smartImport.title')}`}>
+    <Sheet visible={visible} onClose={onClose} title={`✨ ${t('smartImport.title')}`} fullScreen>
       <View style={{ padding: space.lg, gap: space.md }}>
         {pending.length ? (
           <View style={{ gap: space.sm }}>
@@ -300,6 +300,15 @@ export function SmartImportSheet({ visible, onClose, tripId }: { visible: boolea
             ) : null}
           </View>
         ) : null}
+
+        {/* Files or free text: "or" between them */}
+        <Row gap={space.md}>
+          <View style={{ flex: 1, height: 1, backgroundColor: c.border }} />
+          <Text variant="caption" muted style={{ fontWeight: '600' }}>
+            {t('smartImport.or')}
+          </Text>
+          <View style={{ flex: 1, height: 1, backgroundColor: c.border }} />
+        </Row>
 
         {/* Free text: its own bordered box under the attachments, 3 lines tall */}
         <View style={{ gap: space.sm, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.cardAlt }}>

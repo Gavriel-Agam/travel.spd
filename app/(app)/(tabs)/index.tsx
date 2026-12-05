@@ -35,7 +35,6 @@ import { useTripLook } from '@/store/tripLook';
 import { useFeedback } from '@/store/feedback';
 import { useIsDemo, usePrefs, type HomeView } from '@/store/prefs';
 import { useScrollTopOnTabTap } from '@/store/tabTap';
-import { FeedbackBanner, FeedbackBell } from '@/ui/Feedback';
 import { PasskeyOffer } from '@/ui/Passkeys';
 import { DraggableGrid } from '@/ui/DraggableGrid';
 import { SwipeableExpenseRow } from '@/ui/SwipeableExpenseRow';
@@ -601,7 +600,6 @@ export default function Home() {
           <>
             {/* Subtle invite entry until the partner joins; the code itself lives in Settings */}
             {members.length < 2 && !trip.shared && invite.data ? <TopbarIcon icon="person-add-outline" label={t('home.invitePartner')} onPress={() => router.push('/settings')} /> : null}
-            {canFeedback ? <FeedbackBell /> : null}
           </>
         }
       />
@@ -719,8 +717,6 @@ export default function Home() {
         />
       ) : null}
     </Screen>
-    {/* Feedback panel: floats under the support icon, over the page (nothing moves) */}
-    {canFeedback ? <FeedbackBanner tripId={trip.id} /> : null}
     </View>
   );
 }

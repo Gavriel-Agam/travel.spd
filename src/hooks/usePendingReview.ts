@@ -3,7 +3,8 @@ import { keys } from '@/api/queries';
 import { resolveLastUsed } from '@/lib/lastSplit';
 import { confirmedPreview, confirmInput, merchantPattern, pendingCategory } from '@/lib/pendingReview';
 import { isDefaultCategory } from '@/lib/merchantCategory';
-import { errorCode, supabase } from '@/lib/supabase';
+import { saveOwnLatest } from '@/lib/expenseVersion';
+import { supabase } from '@/lib/supabase';
 import { useUserId } from '@/providers/AuthProvider';
 import { useOutbox } from '@/store/outbox';
 import { usePrefs } from '@/store/prefs';
@@ -48,10 +49,15 @@ export function useConfirmPending(tripId: string, members: readonly Member[], me
       useOutbox.getState().queueUpdate({ expenseId: e.id, expectedVersion: e.version, tripId, createdBy: userId ?? '', queuedAt: new Date().toISOString(), payload: input });
     if (!onlineManager.isOnline()) return queue();
     confirming.set(e.id, { version: e.version, row });
-    supabase
-      .rpc('save_expense', { p_expense: { ...input, id: e.id }, p_expected_version: e.version })
-      .then(({ error }) => {
-        if (error && errorCode(error) === 'network') queue();
+    // A conflict with this user's own earlier change is sent again from the server's version
+    void saveOwnLatest(input as Record<string, unknown>, e.id, e.version, userId)
+      .then((res) => {
+        if ('error' in res) {
+          if (res.error === 'network') queue();
+          return;
+        }
+        // The saved version, so an edit or delete right after Approve isn't refused as a conflict
+        qc.setQueryData<Expense[]>(keys.expenses(tripId), (list) => list?.map((x) => (x.id === e.id ? { ...x, version: res.version } : x)));
       })
       .then(() => {
         // Queued offline: the outbox shows it from here; refused: the pending row comes back

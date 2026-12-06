@@ -1005,7 +1005,7 @@ const en = {
     smartImportHint: 'Text, screenshots and files',
     tripSection: 'Trip settings',
     systemSection: 'System settings',
-    tripRow: 'Details, categories, payment',
+    tripRow: 'General',
     appearance: 'Display',
     prefs: 'Preferences',
     prefsHint: 'Language, location and quick sign-in',

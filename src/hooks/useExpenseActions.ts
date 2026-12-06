@@ -1,15 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { keys, useDeleteExpense } from '@/api/queries';
+
 import { useT } from '@/i18n';
 import { blockedInDemo } from '@/lib/demoPrompt';
-import { errorCode } from '@/lib/supabase';
 import { inputFromExpense, moveToDay as sameTimeOnDay } from '@/lib/expenseOrder';
-import { deleteKey, editKey, restoreKey, useOutbox, type UpdateItem } from '@/store/outbox';
-import { onlineManager } from '@tanstack/react-query';
+import { editKey, restoreKey, useOutbox, type UpdateItem } from '@/store/outbox';
 import { useUserId } from '@/providers/AuthProvider';
 import type { Expense } from '@/types/db';
-import { confirmDialog, showDialog } from '@/ui/Dialog';
+import { confirmDialog } from '@/ui/Dialog';
 import { dissolveThen } from '@/store/dissolve';
 
 /**
@@ -22,7 +20,6 @@ import { dissolveThen } from '@/store/dissolve';
 export function useExpenseActions(tripId: string) {
   const { t } = useT();
   const qc = useQueryClient();
-  const del = useDeleteExpense(tripId);
   const userId = useUserId();
 
   /** `fromView`: opened from Statistics or a filtered list, so its screen offers "Show in source". */
@@ -54,24 +51,12 @@ export function useExpenseActions(tripId: string) {
     }
     const ok = await confirmDialog(t('expenses.deleteConfirm'), t('expenses.deleteConfirmBody'), t('common.delete'), t('common.cancel'), true);
     if (!ok) return;
-    // No signal: hidden now (totals follow), deleted on the server when the connection returns
-    const queue = () =>
-      useOutbox.getState().queueDelete({ expenseId: e.id, expectedVersion: e.version, tripId: e.trip_id, createdBy: userId ?? '', queuedAt: new Date().toISOString(), snapshot: e });
-    after(() => {
-      if (!onlineManager.isOnline()) return queue();
-      del.mutate(
-        { id: e.id, version: e.version },
-        {
-          onSuccess: () => {
-            // Nothing queued for it may be sent later
-            useOutbox.getState().remove(editKey(e.id));
-            useOutbox.getState().remove(deleteKey(e.id));
-            qc.invalidateQueries({ queryKey: keys.deleted(tripId) });
-          },
-          onError: (err) => (errorCode(err) === 'network' ? queue() : showDialog(t('errors.title'), t(`errors.${errorCode(err)}`))),
-        },
-      );
-    });
+    // Hidden at once (totals follow), and anything still queued for it (an Approve,
+    // an edit, a refused change) is dropped; the sync sends the delete right away,
+    // or when the connection returns. A version changed meanwhile doesn't block it.
+    after(() =>
+      useOutbox.getState().queueDelete({ expenseId: e.id, expectedVersion: e.version, tripId: e.trip_id, createdBy: userId ?? '', queuedAt: new Date().toISOString(), snapshot: e }),
+    );
   };
 
   /**
@@ -91,5 +76,5 @@ export function useExpenseActions(tripId: string) {
     outbox.queueUpdate({ expenseId: e.id, expectedVersion: e.version, tripId: e.trip_id, createdBy: userId ?? '', queuedAt: new Date().toISOString(), payload });
   };
 
-  return { open, edit, remove, moveToDay, removing: del.isPending };
+  return { open, edit, remove, moveToDay };
 }

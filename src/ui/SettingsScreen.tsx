@@ -477,9 +477,9 @@ export function SettingsScreen({ section }: { section?: SettingsSection }) {
       <Divider />
       <ListRow icon={<Ionicons name="people-outline" size={22} color={c.primary} />} title={t('tripSettings.participants')} subtitle={t('settings.membersCount', { count: members.length })} chevron onPress={() => openTripEdit('participants')} />
       <Divider />
-      <ListRow icon={<Text style={{ fontSize: 20 }}>🏷️</Text>} title={t('categories.manage')} chevron onPress={() => router.push('/categories')} />
+      <ListRow icon={<Ionicons name="pricetags-outline" size={22} color={c.primary} />} title={t('categories.manage')} chevron onPress={() => router.push('/categories')} />
       <Divider />
-      <ListRow icon={<Text style={{ fontSize: 20 }}>💳</Text>} title={t('payment.manage')} chevron onPress={() => router.push('/payments')} />
+      <ListRow icon={<Ionicons name="card-outline" size={22} color={c.primary} />} title={t('payment.manage')} chevron onPress={() => router.push('/payments')} />
     </Card>
   );
 

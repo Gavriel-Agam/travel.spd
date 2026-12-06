@@ -249,7 +249,7 @@ export default function ExpenseDetails() {
         </Text>
       ) : null}
 
-      <Button title={t('common.delete')} variant="danger" icon="trash-outline" onPress={remove} loading={actions.removing} />
+      <Button title={t('common.delete')} variant="danger" icon="trash-outline" onPress={remove} />
     </Screen>
   );
 }

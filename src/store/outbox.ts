@@ -10,7 +10,7 @@
 //   the first, in its place in the queue (so a category added offline is still
 //   created before an expense that uses it). See lib/pendingChanges.
 import { persistStorage } from '@/lib/deviceStorage';
-import { mergeChange } from '@/lib/pendingChanges';
+import { isExpenseItem, mergeChange } from '@/lib/pendingChanges';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { SaveExpenseInput } from '@/api/queries';
@@ -79,6 +79,12 @@ export type OutboxItem = CreateItem | UpdateItem | DeleteItem | RestoreItem | Ch
 export const editKey = (expenseId: string) => `edit:${expenseId}`;
 export const deleteKey = (expenseId: string) => `del:${expenseId}`;
 export const restoreKey = (expenseId: string) => `restore:${expenseId}`;
+/** The expense a queued expense change is about (a new one: its client id, which is also its id). */
+export function expenseIdOf(item: OutboxItem): string | null {
+  if (item.kind === 'update' || item.kind === 'delete' || item.kind === 'restore') return item.expenseId;
+  if (!item.kind || item.kind === 'create') return item.clientId;
+  return null;
+}
 export const newTripKey = (tripId: string) => `newtrip:${tripId}`;
 
 type OutboxState = {
@@ -86,7 +92,7 @@ type OutboxState = {
   add: (item: OutboxItem) => void;
   /** Queue an edit of a saved expense (a second edit replaces the first). */
   queueUpdate: (item: Omit<UpdateItem, 'kind' | 'clientId'>) => void;
-  /** Queue a delete of a saved expense (drops any queued edit of it). */
+  /** Queue a delete of an expense: drops everything else queued for it; one never sent is just dropped. */
   queueDelete: (item: Omit<DeleteItem, 'kind' | 'clientId'>) => void;
   /** Restore a deleted expense: a delete not sent yet is just dropped; otherwise the restore is queued. */
   queueRestore: (item: Omit<RestoreItem, 'kind' | 'clientId'>) => void;
@@ -97,6 +103,10 @@ type OutboxState = {
   /** Done with it. With `queuedAt`, only if it wasn't changed again since (that newer change still has to be sent). */
   remove: (clientId: string, queuedAt?: string) => void;
   fail: (clientId: string, error: string) => void;
+  /** Drops everything queued for this expense (it was deleted). */
+  purgeExpense: (expenseId: string) => void;
+  /** Edits and deletes refused earlier: tried once more (a conflict with the user's own change is now resolved when sent). */
+  retryRefused: () => void;
 };
 
 export const useOutbox = create<OutboxState>()(
@@ -114,10 +124,22 @@ export const useOutbox = create<OutboxState>()(
         }),
       queueDelete: (item) =>
         set((s) => {
+          // Never reached the server: dropping it from the phone is the whole delete
+          const created = s.items.some((i) => (!i.kind || i.kind === 'create') && i.clientId === item.expenseId);
+          // Anything still queued for it (an edit, an Approve, a restore, an earlier delete, sent or refused) is superseded
+          const rest = s.items.filter((i) => !(isExpenseItem(i) && expenseIdOf(i) === item.expenseId));
+          if (created) return { items: rest };
           const edit = s.items.find((i) => i.clientId === editKey(item.expenseId)) as UpdateItem | undefined;
           const next: DeleteItem = { ...item, kind: 'delete', clientId: deleteKey(item.expenseId), expectedVersion: edit?.expectedVersion ?? item.expectedVersion };
-          return { items: [...s.items.filter((i) => i.clientId !== editKey(item.expenseId) && i.clientId !== next.clientId), next] };
+          return { items: [...rest, next] };
         }),
+      retryRefused: () =>
+        set((s) =>
+          s.items.some((i) => i.error && (i.kind === 'update' || i.kind === 'delete'))
+            ? { items: s.items.map((i) => (i.error && (i.kind === 'update' || i.kind === 'delete') ? { ...i, error: undefined } : i)) }
+            : s,
+        ),
+      purgeExpense: (expenseId) => set((s) => ({ items: s.items.filter((i) => !(isExpenseItem(i) && expenseIdOf(i) === expenseId)) })),
       queueRestore: (item) =>
         set((s) => {
           const del = s.items.find((i) => i.clientId === deleteKey(item.expenseId) && !i.error);

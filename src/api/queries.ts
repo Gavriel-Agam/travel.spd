@@ -421,24 +421,6 @@ export function useSaveExpense(tripId: string) {
   });
 }
 
-export function useDeleteExpense(tripId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    networkMode: 'always',
-    mutationFn: async (p: { id: string; version: number }) =>
-      unwrap(await supabase.rpc('delete_expense', { p_id: p.id, p_expected_version: p.version })),
-    onMutate: async (p) => {
-      // Remove from the list immediately; restored on error
-      await qc.cancelQueries({ queryKey: keys.expenses(tripId) });
-      const prev = qc.getQueryData<Expense[]>(keys.expenses(tripId));
-      qc.setQueryData<Expense[]>(keys.expenses(tripId), (list) => list?.filter((e) => e.id !== p.id));
-      return { prev };
-    },
-    onError: (_e, _p, ctx) => ctx?.prev && qc.setQueryData(keys.expenses(tripId), ctx.prev),
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.expenses(tripId) }),
-  });
-}
-
 /** Days a deleted expense can still be restored (the server removes it after that). */
 export const RESTORE_DAYS = 30;
 

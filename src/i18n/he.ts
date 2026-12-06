@@ -1009,7 +1009,7 @@ const he: Dict = {
     smartImportHint: 'טקסט, צילומי מסך וקבצים',
     tripSection: 'הגדרות טיול',
     systemSection: 'הגדרות מערכת',
-    tripRow: 'פרטים, קטגוריות ותשלום',
+    tripRow: 'כללי',
     appearance: 'תצוגה',
     prefs: 'העדפות',
     prefsHint: 'שפה, מיקום וכניסה מהירה',

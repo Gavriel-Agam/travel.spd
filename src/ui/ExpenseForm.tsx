@@ -37,6 +37,7 @@ import { pendingCategory } from '@/lib/pendingReview';
 import { payerOrder, previewShares, toSplitEntries, validateSplit, type SplitConfig, type SplitType } from '@/lib/split';
 import { dayKey } from '@/lib/stats';
 import { blockedInDemo } from '@/lib/demoPrompt';
+import { isOwnChange } from '@/lib/expenseVersion';
 import { errorCode, supabase } from '@/lib/supabase';
 import { useUserId } from '@/providers/AuthProvider';
 import { editKey, useOutbox } from '@/store/outbox';
@@ -474,6 +475,11 @@ export function ExpenseForm({ existing }: { existing?: Expense }) {
         if (existing) queueEdit();
         else queueOffline();
       } else if (code === 'conflict' && existing) {
+        // The newer version is this user's own (an Approve or an earlier edit not yet on
+        // this phone): not a real conflict, saved again from the current version
+        const head = await supabase.from('expenses').select('version, updated_by, created_by').eq('id', existing.id).maybeSingle();
+        const now = head.data as { version: number; updated_by: string | null; created_by: string | null } | null;
+        if (now && overrideVersion === undefined && isOwnChange(now, userId)) return void (await submit(now.version));
         const keepMine = await confirmDialog(t('form.conflictTitle'), t('errors.conflict'), t('form.conflictKeepMine'), t('form.conflictUseTheirs'));
         if (!keepMine) {
           // Their version wins: a queued edit of mine must not be sent later

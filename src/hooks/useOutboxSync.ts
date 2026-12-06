@@ -11,6 +11,7 @@ import {
   isExpenseItem,
 } from '@/lib/pendingChanges';
 import { applyChecklistChanges } from '@/lib/checklist';
+import { deleteLatest, saveOwnLatest } from '@/lib/expenseVersion';
 import { errorCode, supabase } from '@/lib/supabase';
 import { useOutbox, useSyncFlash, type ChangeItem, type CreateItem, type NewTripItem, type OutboxItem, type UpdateItem } from '@/store/outbox';
 import type { Budget, Category, ChecklistItem, Member, Trip } from '@/types/db';
@@ -27,13 +28,8 @@ export function useOnline() {
 
 /** Sends one queued change; resolves to an error code, or null when the server has it. */
 async function send(item: OutboxItem): Promise<string | null> {
-  if (item.kind === 'delete') {
-    const { error } = await supabase.rpc('delete_expense', { p_id: item.expenseId, p_expected_version: item.expectedVersion });
-    if (!error) return null;
-    const code = errorCode(error);
-    // Already gone (deleted on the other phone): nothing left to do
-    return code === 'not_found' ? null : code;
-  }
+  // Sent again from the current version if it changed meanwhile; already gone counts as done
+  if (item.kind === 'delete') return deleteLatest(item.expenseId, item.expectedVersion);
   if (item.kind === 'restore') {
     const { error } = await supabase.rpc('restore_expense', { p_id: item.expenseId });
     if (!error) return null;
@@ -58,8 +54,11 @@ async function send(item: OutboxItem): Promise<string | null> {
   }
   if (item.kind === 'update') {
     const { version: _v, ...payload } = item.payload;
-    const { error } = await supabase.rpc('save_expense', { p_expense: { ...payload, id: item.expenseId }, p_expected_version: item.expectedVersion });
-    return error ? errorCode(error) : null;
+    // A conflict with this user's own earlier change (e.g. an Approve) is sent again from the server's version
+    const res = await saveOwnLatest(payload, item.expenseId, item.expectedVersion, item.createdBy);
+    if (!('error' in res)) return null;
+    // Deleted meanwhile: the edit has nothing left to change
+    return res.error === 'not_found' ? null : res.error;
   }
   if (!isExpenseItem(item)) return sendChange(item as ChangeItem);
   const { error } = await supabase.rpc('save_expense', { p_expense: (item as CreateItem).payload, p_expected_version: null });
@@ -144,6 +143,7 @@ function keepInCache(qc: ReturnType<typeof useQueryClient>, item: ChangeItem | N
 
 /** What to reload after a sync, by the kinds of change sent. */
 function keysFor(item: OutboxItem) {
+  if (item.kind === 'delete' || item.kind === 'restore') return [keys.expenses(item.tripId), keys.deleted(item.tripId)];
   if (isExpenseItem(item)) return [keys.expenses(item.tripId)];
   if (item.kind === 'newTrip') return [keys.trips, keys.members(item.tripId), keys.budgets(item.tripId), keys.categories(item.tripId)];
   if (item.kind === 'trip') return [keys.trips];
@@ -166,11 +166,19 @@ export function useOutboxSync() {
   const qc = useQueryClient();
   const online = useOnline();
   const demo = useIsDemo();
-  const waiting = useOutbox((s) => (demo ? 0 : s.items.filter((i) => !i.error).length));
+  // Changes whenever something is queued or replaced (a delete replacing an edit keeps the count)
+  const queued = useOutbox((s) => (demo ? '' : s.items.filter((i) => !i.error).map((i) => `${i.clientId}@${i.queuedAt}`).join('|')));
+  const waiting = queued ? 1 : 0;
   const running = useRef(false);
 
-  const flush = useCallback(async () => {
-    if (running.current || !onlineManager.isOnline()) return;
+  // Something was queued while a sync was running: run again right after it
+  const again = useRef(false);
+  const flush = useCallback(async (): Promise<void> => {
+    if (!onlineManager.isOnline()) return;
+    if (running.current) {
+      again.current = true;
+      return;
+    }
     running.current = true;
     // Query keys to reload afterwards (one entry per key)
     const touched = new Map<string, readonly unknown[]>();
@@ -203,14 +211,30 @@ export function useOutboxSync() {
       }
     } finally {
       running.current = false;
+      if (again.current) {
+        again.current = false;
+        setTimeout(() => void flushRef.current(), 0);
+      }
       await Promise.all([...touched.values()].map((queryKey) => qc.invalidateQueries({ queryKey })));
       if (touched.size && useOutbox.getState().items.length === 0) useSyncFlash.getState().flash();
     }
   }, [qc]);
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
+
+  // Once per launch: edits and deletes refused before are tried again (a conflict
+  // with the user's own change, e.g. right after Approve, now goes through)
+  useEffect(() => {
+    if (demo) return;
+    const retry = () => useOutbox.getState().retryRefused();
+    // The saved queue may still be loading from storage
+    if (useOutbox.persist.hasHydrated()) retry();
+    else return useOutbox.persist.onFinishHydration(retry);
+  }, [demo]);
 
   useEffect(() => {
-    if (online && waiting > 0) flush();
-  }, [online, waiting, flush]);
+    if (online && queued) flush();
+  }, [online, queued, flush]);
 
   // Back online after being offline: send the queue, reload what's on screen,
   // then say "all synced" for a moment

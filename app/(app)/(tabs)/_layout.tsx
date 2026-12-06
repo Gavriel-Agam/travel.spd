@@ -35,12 +35,12 @@ function MeIcon({ focused }: { focused: boolean }) {
   const userId = useUserId();
   const members = useMembers(trip?.id);
   const me = members.data?.find((m) => m.user_id === userId && !m.removed_at) ?? members.data?.find((m) => m.user_id === userId);
-  if (!me) return <Ionicons name={focused ? 'person-circle' : 'person-circle-outline'} size={30} color={focused ? c.primary : c.textMuted} style={{ lineHeight: 30 }} />;
+  if (!me) return <Ionicons name={focused ? 'person-circle' : 'person-circle-outline'} size={26} color={focused ? c.primary : c.textMuted} style={{ lineHeight: 26 }} />;
   return (
     // Fills the 30 × 30 tab slot (a circle looks smaller than a line icon of the same box):
     // the photo / initial inside a thin ring, the border colour, or the primary colour when open
-    <View style={{ width: 30, height: 30, borderRadius: 15, borderWidth: focused ? 1.5 : 1, borderColor: focused ? c.primary : c.border, alignItems: 'center', justifyContent: 'center' }}>
-      <Avatar name={me.display_name} color={me.color} photoPath={me.photo_path} size={focused ? 26 : 28} />
+    <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: focused ? 1.5 : 1, borderColor: focused ? c.primary : c.border, alignItems: 'center', justifyContent: 'center' }}>
+      <Avatar name={me.display_name} color={me.color} photoPath={me.photo_path} size={focused ? 22 : 24} />
     </View>
   );
 }
@@ -124,11 +124,11 @@ function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProp
                 web ? ({ touchAction: 'manipulation' } as object) : null,
               ]}
             >
-              {/* Every icon in the same 30 × 30 slot, so the labels line up (the icon font is taller than its size on the web) */}
-              <View style={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}>
-                {route.name === 'settings' ? <MeIcon focused={focused} /> : <Ionicons name={focused ? on : off} size={28} color={color} style={{ lineHeight: 28 }} />}
+              {/* Every icon in the same 26 × 26 slot, so the labels line up (the icon font is taller than its size on the web) */}
+              <View style={{ width: 26, height: 26, alignItems: 'center', justifyContent: 'center' }}>
+                {route.name === 'settings' ? <MeIcon focused={focused} /> : <Ionicons name={focused ? on : off} size={23} color={color} style={{ lineHeight: 23 }} />}
               </View>
-              <Text variant="caption" color={color} style={{ fontSize: 12, lineHeight: 15, fontWeight: focused ? '700' : '500' }} numberOfLines={1}>
+              <Text variant="caption" color={color} style={{ fontSize: 10, lineHeight: 12, fontWeight: focused ? '700' : '500' }} numberOfLines={1}>
                 {String(options.title ?? route.name)}
               </Text>
             </Pressable>

@@ -8,6 +8,8 @@ import {
   normalizeAmount,
   parseNotification,
   parseWallet,
+  isZeroAmount,
+  amountShape,
   sha256Hex,
   uuidv5,
 } from '../../../supabase/functions/_shared/ingestParse';
@@ -153,5 +155,17 @@ describe('exact currency as charged (no guessing)', () => {
   it('a bare Wallet number takes the currency from the transaction text, else none', () => {
     expect(parseWallet({ amount: '300', raw_text: 'Apple Pay ฿300.00 at 7-Eleven' })).toEqual({ amount: '300', currency: 'THB', merchant: null });
     expect(parseWallet({ amount: '300' })).toEqual({ amount: '300', currency: null, merchant: null });
+  });
+});
+
+describe('zero-amount card checks', () => {
+  it('a ฿0 / 0,00 hold is a card check, real amounts are not', () => {
+    for (const a of ['฿0.00', '0', '₪ 0,00', '‏0.00‏ ₪', 0]) expect(isZeroAmount(a), String(a)).toBe(true);
+    for (const a of ['฿95.00', '0.50', '10', '', null, undefined, 'free']) expect(isZeroAmount(a), String(a)).toBe(false);
+  });
+  it('logs only the shape of an amount', () => {
+    expect(amountShape('฿1,234.00')).toBe('฿9,999.99');
+    expect(amountShape('')).toBe('empty');
+    expect(amountShape(undefined)).toBe('missing');
   });
 });

@@ -12,14 +12,14 @@
 //   { source: 'shortcut_auto', amount?, merchant?, card_label?, raw_text? }  (the shared shortcut:
 //     read as Wallet when it has an amount, else as a card SMS)
 // -> 200 { status: 'added', expense_id, trip_id, possible_duplicate }
-//    200 { status: 'ignored', reason }   (one-time codes, billing reminders, declines, refunds, not a payment)
+//    200 { status: 'ignored', reason }   (one-time codes, billing reminders, declines, refunds, ฿0 card checks, not a payment)
 // Errors: 401 invalid_token, 429 rate_limited / RATE_LIMIT_EXCEEDED (AI reader: 15 a day,
 // shared with Smart import), 400 invalid_input, 422 no_trip / no_rate / unreadable, 502 parse_failed.
 //
 // Nothing sent here is stored except the expense itself: no raw text, no image.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { BOOKING_PROMPT, BOOKING_SCHEMA, cleanBooking, type Booking } from '../_shared/booking.ts';
-import { dedupeClientId, parseNotification, parseWallet, sha256Hex } from '../_shared/ingestParse.ts';
+import { amountShape, dedupeClientId, isZeroAmount, parseNotification, parseWallet, sha256Hex } from '../_shared/ingestParse.ts';
 import { guessCategory, isDefaultCategory, type GuessCategory } from '../_shared/merchantCategory.ts';
 
 const DAILY_AI_LIMIT = 15;
@@ -183,17 +183,26 @@ Deno.serve(async (req) => {
   // 'shortcut_auto': the one shared SmartTrip shortcut, run by a Wallet or a Message
   // automation. A Wallet run carries an amount; a Message run only its text.
   let source = body?.source;
+  // A card check for ฿0 (hotel check-in, fuel pump): not money spent, nothing to add
+  if ((source === 'shortcut_auto' || source === 'shortcut_wallet') && isZeroAmount(body?.amount)) return json({ status: 'ignored', reason: 'zero_amount' });
   if (source === 'shortcut_auto') {
     const hasAmount = (typeof body.amount === 'string' && body.amount.trim()) || typeof body.amount === 'number';
     source = hasAmount && parseWallet({ amount: body.amount, currency: body.currency, merchant: body.merchant, raw_text: body.raw_text }) ? 'shortcut_wallet' : 'shortcut_notification';
-    if (source === 'shortcut_notification' && !short(body?.raw_text, 1000)) return json({ error: 'invalid_input' }, 400);
+    if (source === 'shortcut_notification' && !short(body?.raw_text, 1000)) {
+      // Only the amount's shape (digits masked), never its value or the merchant
+      console.warn('ingest-smart-item: wallet amount unreadable', amountShape(body?.amount), body?.currency ? 'with currency' : 'no currency');
+      return json({ error: 'invalid_input' }, 400);
+    }
   }
   const cardLabel = short(body?.card_label, 60);
   let item: Item | null = null;
 
   if (source === 'shortcut_wallet') {
     const w = parseWallet({ amount: body.amount, currency: body.currency, merchant: body.merchant, raw_text: body.raw_text });
-    if (!w) return json({ error: 'invalid_input' }, 400);
+    if (!w) {
+      console.warn('ingest-smart-item: wallet amount unreadable', amountShape(body?.amount), body?.currency ? 'with currency' : 'no currency');
+      return json({ error: 'invalid_input' }, 400);
+    }
     item = { ...w, occurred_at: isoOrNull(body.occurred_at) };
   } else if (source === 'shortcut_notification') {
     const rawText = short(body?.raw_text, 1000);

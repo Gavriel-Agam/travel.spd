@@ -190,6 +190,20 @@ export function parseWallet(p: { amount: unknown; currency?: unknown; merchant?:
   return { amount, currency, merchant };
 }
 
+/** "฿0.00", "0", "₪ 0,00": a card check (hotels, fuel) for nothing, not money spent. */
+export function isZeroAmount(raw: unknown): boolean {
+  const s = typeof raw === 'number' ? String(raw) : typeof raw === 'string' ? stripBidi(raw) : '';
+  return /\d/.test(s) && !/[1-9]/.test(s);
+}
+
+/** What an amount looked like, without its value ("฿1,234.00" -> "฿9,999.99"): for the logs only. */
+export function amountShape(raw: unknown): string {
+  if (typeof raw === 'number') return 'number';
+  if (typeof raw !== 'string') return raw == null ? 'missing' : typeof raw;
+  if (!raw.trim()) return 'empty';
+  return stripBidi(raw).slice(0, 24).replace(/\d/g, '9').replace(/\p{L}{4,}/gu, 'word');
+}
+
 export function normalizeMerchant(s: string | null | undefined): string {
   return (s ?? '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 120);
 }

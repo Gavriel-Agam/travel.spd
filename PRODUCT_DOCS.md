@@ -143,6 +143,7 @@ _Specs for new work go here, one sub-section each: problem, goals / non-goals, U
 
 | Date | Decision |
 |---|---|
+| 2026-12-06 | Apple Pay Shortcut: a ฿0 card check (hotel check-in, fuel) is ignored, not an error. An amount the server can't read is logged by its shape only (digits masked), never its value or merchant. |
 | 2026-12-05 | Trip settings split into four rows, each opening its own section; outlined inputs there. Smart import is full screen with clearer attach labels and an "או" divider. The header headset moved into ⋮ as יצירת קשר. The by-day chart got a persistent custom scrollbar and blocks the card's swipe and lift while touched. |
 | 2026-12-02 | Profile (השם שלי): with a photo the colour circles are greyed out and can't be tapped, with "הצבע מוצג רק בלי תמונה. כדי לבחור צבע, יש להסיר את התמונה." under them; without a photo they work as before. |
 | 2026-12-02 | Settings split into "הגדרות טיול" and "הגדרות מערכת" groups; light / dark became מראה with a third choice, לפי המכשיר. Offline status is grey instead of amber. A trip whose partner was removed counts as a trip of one for the payer badge. |

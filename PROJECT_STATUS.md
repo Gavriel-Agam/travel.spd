@@ -7,7 +7,7 @@ Last updated: 2026-12-07
 ## Current state
 - Live at https://gavriel-agam.github.io/travel.spd/ (deploys on push to `main`).
 - Shipped through Stage 4 (trip colour + photo). Migrations 0001-0018 (0017 applied to the live database 2026-11-10: 4 columns, 7 existing accounts marked as already asked; 0018 `delete_trip()` 2026-11-12).
-- Last deploy: `cfa8d11` (security fixes: outbox in-flight race, expense write guards), live 2026-12-07; both Actions runs green. DB: migrations up to 0031 applied; **0032 (expense write guards) waiting**: CLI access token expired, needs a new `SUPABASE_ACCESS_TOKEN`, then `supabase db push`.
+- Last deploy: `cfa8d11` (security fixes: outbox in-flight race, expense write guards), live 2026-12-07; both Actions runs green. DB: migrations up to 0032 applied (0032 expense write guards on 2026-12-07 through the dashboard SQL editor, recorded as `20261207045418 expense_write_guards`; verified: app can call `save_expense` but not `save_expense_trusted` or `ingest_expense`, anon can't, ingest filters removed members). The CLI / MCP access token (`SUPABASE_ACCESS_TOKEN`) is expired: renew it before the next `db push`. Note: the live history uses timestamp versions, not the file numbers.
 - Verified: backend, Supabase DB + RLS, Google OAuth.
 - Known: dev-only console warnings on the Stats tab (react-native-svg passes touch handlers of tappable pie slices to the DOM on web); harmless in production.
 - Pending: Facebook sign-in needs a Meta developer app + enabling the provider in Supabase (steps in PRODUCT_DOCS › Facebook sign-in setup); the button is hidden until then.

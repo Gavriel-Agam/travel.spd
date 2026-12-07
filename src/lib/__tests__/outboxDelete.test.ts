@@ -12,8 +12,9 @@ vi.mock('@/lib/deviceStorage', () => {
 });
 vi.mock('@/lib/supabase', () => ({ supabase: {}, errorCode: () => 'unknown' }));
 
-const { useOutbox, editKey, deleteKey, restoreKey, expenseIdOf } = await import('@/store/outbox');
+const { useOutbox, editKey, deleteKey, restoreKey, expenseIdOf, setInFlight } = await import('@/store/outbox');
 const { isOwnChange } = await import('../expenseVersion');
+const { mergePending } = await import('../pending');
 
 const base = { tripId: 't1', createdBy: 'me', queuedAt: '2026-12-06T10:00:00Z' };
 const payload = { amount_minor: 100 } as never;
@@ -67,6 +68,47 @@ describe('deleting an expense with changes still queued', () => {
     expect(expenseIdOf({ ...base, clientId: 'c1', payload } as never)).toBe('c1');
     expect(expenseIdOf({ ...base, kind: 'update', clientId: editKey('e1'), expenseId: 'e1', expectedVersion: 1, payload })).toBe('e1');
     expect(expenseIdOf({ ...base, kind: 'trip', clientId: 'trip:t1', patch: {} })).toBeNull();
+  });
+});
+
+describe('a new expense changed or deleted while it is being sent', () => {
+  const create = { ...base, clientId: 'c1', payload: { trip_id: 't1', amount_minor: 100, client_id: 'c1' } } as never;
+  const row = { id: 'srv1', version: 1 };
+  beforeEach(() => {
+    useOutbox.setState({ items: [] });
+    setInFlight('c1', false);
+  });
+
+  it('deleted in flight: kept hidden, then its server copy is deleted', () => {
+    const s = useOutbox.getState();
+    s.add(create);
+    setInFlight('c1', true);
+    s.queueDelete({ ...base, expenseId: 'c1', expectedVersion: 0 });
+    expect(useOutbox.getState().items).toMatchObject([{ clientId: 'c1', cancelled: true }]);
+    // Neither the queued copy nor the server's (once it arrives) is shown
+    const saved = [{ id: 'srv1', client_id: 'c1', occurred_at: '2026-12-06' }] as never;
+    expect(mergePending(saved, useOutbox.getState().items, 't1')).toEqual([]);
+    setInFlight('c1', false);
+    s.settleCreate('c1', base.queuedAt, row);
+    expect(useOutbox.getState().items).toMatchObject([{ kind: 'delete', clientId: deleteKey('srv1'), expenseId: 'srv1', expectedVersion: 1 }]);
+  });
+
+  it('changed in flight: the change is queued as an edit of the saved expense', () => {
+    const s = useOutbox.getState();
+    s.add(create);
+    setInFlight('c1', true);
+    s.patchCreate('c1', { amount_minor: 250 } as never);
+    s.settleCreate('c1', base.queuedAt, row);
+    const items = useOutbox.getState().items;
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ kind: 'update', clientId: editKey('srv1'), expenseId: 'srv1', expectedVersion: 1, payload: { amount_minor: 250 } });
+    expect((items[0] as { payload: object }).payload).not.toHaveProperty('client_id');
+  });
+
+  it('unchanged: done', () => {
+    useOutbox.getState().add(create);
+    useOutbox.getState().settleCreate('c1', base.queuedAt, row);
+    expect(useOutbox.getState().items).toEqual([]);
   });
 });
 

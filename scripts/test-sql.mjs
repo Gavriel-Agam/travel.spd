@@ -758,4 +758,49 @@ ok('anon: no trip data (refused, not an empty list); error log still writable; s
   ok('create_trip: client ids, resend returns the same trip, someone else cannot claim it');
 }
 
+// 0032: expense write guards (removed members, review state and origin)
+{
+  const [{ create_trip: T }] = await as(A, `select create_trip('Guards', 'A')`);
+  const [{ create_invite: c1 }] = await as(A, 'select create_invite($1)', [T]);
+  await as(B, `select join_trip($1, 'B')`, [c1]);
+  const [{ create_invite: c2 }] = await as(A, 'select create_invite($1)', [T]);
+  await as(C, `select join_trip($1, 'C')`, [c2]);
+  const ms = await as(A, 'select id, user_id from trip_members where trip_id = $1', [T]);
+  const idOf = (u) => ms.find((m) => m.user_id === u).id;
+  const [a, b, c] = [idOf(A), idOf(B), idOf(C)];
+  const base = { trip_id: T, paid_by_member_id: a, amount_minor: 10000, currency: 'THB', fx_rate: '0.1', fx_is_manual: true, description: 'x', split_type: 'equal', splits: [{ member_id: a }, { member_id: b }, { member_id: c }] };
+  const exp = (extra) => JSON.stringify({ ...base, ...extra });
+
+  const [old] = await as(A, 'select * from save_expense($1::jsonb)', [exp({})]);
+  await as(A, 'select remove_trip_member($1)', [c]);
+  await rejects(as(A, 'select save_expense($1::jsonb)', [exp({})]), /member removed/);
+  await rejects(as(A, 'select save_expense($1::jsonb)', [exp({ paid_by_member_id: c, split_type: 'personal', splits: [{ member_id: a }] })]), /invalid_payer/);
+  const [ed] = await as(A, 'select * from save_expense($1::jsonb, $2)', [exp({ id: old.id, description: 'edited' }), old.version]);
+  assert.equal(ed.description, 'edited');
+  ok('removed member: not added to new expenses, kept on expenses they were already on');
+
+  const two = { paid_by_member_id: b, splits: [{ member_id: a }, { member_id: b }] };
+  const [mine] = await as(B, 'select * from save_expense($1::jsonb)', [exp({ ...two, source: 'shortcut_wallet' })]);
+  assert.equal(mine.source, 'manual');
+  const [still] = await as(B, 'select * from save_expense($1::jsonb, $2)', [exp({ ...two, id: mine.id, review_status: 'pending_review', source: 'voice' }), mine.version]);
+  assert.equal(still.review_status, 'confirmed');
+  assert.equal(still.source, 'manual');
+  assert.equal((await as(A, 'select count(*)::int n from expenses where id = $1', [mine.id]))[0].n, 1);
+  const [voice] = await as(B, 'select * from save_expense($1::jsonb)', [exp({ ...two, source: 'voice', review_status: 'pending_review' })]);
+  assert.equal(voice.review_status, 'pending_review');
+  assert.equal(voice.source, 'voice');
+  const [approved] = await as(B, 'select * from save_expense($1::jsonb, $2)', [exp({ ...two, id: voice.id, review_status: 'confirmed' }), voice.version]);
+  assert.equal(approved.review_status, 'confirmed');
+  await rejects(as(A, 'select save_expense_trusted($1::jsonb, null)', [exp({})]), /permission denied/);
+  ok('review state and origin: no Shortcut origin from the app, never back to pending, Approve still works');
+
+  await db.query('update ingestion_settings set default_trip_id = $1 where user_id = $2', [T, A]);
+  const [{ r: ingT }] = (await db.query('select ingest_expense($1, $2::jsonb) r', [A, item({ client_id: '99999999-9999-4999-8999-999999999032' })])).rows;
+  assert.equal(ingT.trip_id, T);
+  const split = (await db.query('select member_id from expense_splits where expense_id = $1', [ingT.expense_id])).rows.map((r) => r.member_id).sort();
+  assert.deepEqual(split, [a, b].sort());
+  await db.query('update ingestion_settings set default_trip_id = $1 where user_id = $2', [trip, A]);
+  ok('Shortcut payments split only with current members');
+}
+
 console.log(`\n${passed} SQL checks passed`);

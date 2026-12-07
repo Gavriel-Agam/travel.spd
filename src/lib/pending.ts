@@ -86,6 +86,8 @@ export function mergePending(saved: Expense[], outbox: OutboxItem[], tripId: str
   const queue = outbox.filter((i) => i.tripId === tripId && isExpenseItem(i));
   if (queue.length === 0) return saved;
   const savedClientIds = new Set(saved.map((e) => e.client_id).filter(Boolean));
+  // Deleted on this phone while being sent: hidden, and so is the server's copy until its delete goes
+  const cancelled = new Set(queue.filter((i) => (!i.kind || i.kind === 'create') && (i as CreateItem).cancelled).map((i) => i.clientId));
   const edits = new Map<string, UpdateItem>();
   const deletes = new Map<string, OutboxItem>();
   const created: Expense[] = [];
@@ -97,10 +99,11 @@ export function mergePending(saved: Expense[], outbox: OutboxItem[], tripId: str
     else if (i.kind === 'restore') {
       if (!savedIds.has(i.expenseId)) created.push({ ...i.snapshot, deleted_at: null, pending: i.error ? 'failed' : 'waiting', pending_error: i.error, pending_op: 'restore' });
     }
-    else if (!savedClientIds.has(i.clientId)) created.push(pendingToExpense(i as CreateItem));
+    else if (!savedClientIds.has(i.clientId) && !cancelled.has(i.clientId)) created.push(pendingToExpense(i as CreateItem));
   }
   const merged: Expense[] = [];
   for (const e of saved) {
+    if (e.client_id && cancelled.has(e.client_id)) continue;
     const del = deletes.get(e.id);
     if (del) {
       // Hidden right away; shown again (marked) only if the server refused the delete

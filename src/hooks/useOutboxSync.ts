@@ -13,7 +13,7 @@ import {
 import { applyChecklistChanges } from '@/lib/checklist';
 import { deleteLatest, saveOwnLatest } from '@/lib/expenseVersion';
 import { errorCode, supabase } from '@/lib/supabase';
-import { useOutbox, useSyncFlash, type ChangeItem, type CreateItem, type NewTripItem, type OutboxItem, type UpdateItem } from '@/store/outbox';
+import { setInFlight, useOutbox, useSyncFlash, type ChangeItem, type CreateItem, type NewTripItem, type OutboxItem, type UpdateItem } from '@/store/outbox';
 import type { Budget, Category, ChecklistItem, Member, Trip } from '@/types/db';
 import { useIsDemo } from '@/store/prefs';
 
@@ -61,9 +61,33 @@ async function send(item: OutboxItem): Promise<string | null> {
     return res.error === 'not_found' ? null : res.error;
   }
   if (!isExpenseItem(item)) return sendChange(item as ChangeItem);
-  const { error } = await supabase.rpc('save_expense', { p_expense: (item as CreateItem).payload, p_expected_version: null });
-  return error ? errorCode(error) : null;
+  return sendCreate(item as CreateItem);
 }
+
+/**
+ * Sends a new expense, then hands the server's copy to settleCreate, which
+ * applies whatever happened to it on the phone meanwhile (deleted or changed
+ * while it was on its way). A new expense deleted on the phone while it was
+ * being sent, and not sent since (the app was closed): looked up by its client
+ * id, so its server copy is deleted too, or nothing is left to do.
+ */
+async function sendCreate(item: CreateItem): Promise<string | null> {
+  let row: { id: string; version: number } | null;
+  if (item.cancelled) {
+    const { data, error } = await supabase.from('expenses').select('id, version').eq('client_id', item.clientId).maybeSingle();
+    if (error) return errorCode(error);
+    row = data as typeof row;
+  } else {
+    const { data, error } = await supabase.rpc('save_expense', { p_expense: item.payload, p_expected_version: null });
+    if (error) return errorCode(error);
+    row = data as typeof row;
+  }
+  if (row) useOutbox.getState().settleCreate(item.clientId, item.queuedAt, row);
+  else useOutbox.getState().remove(item.clientId);
+  return null;
+}
+
+const isCreate = (item: OutboxItem): item is CreateItem => !item.kind || item.kind === 'create';
 
 /** Sends a queued change to the trip's settings (see lib/pendingChanges). */
 async function sendChange(item: ChangeItem): Promise<string | null> {
@@ -185,14 +209,33 @@ export function useOutboxSync() {
     const touch = (item: OutboxItem) => keysFor(item).forEach((k) => touched.set(JSON.stringify(k), k));
     try {
       const queue = useOutbox.getState().items.filter((i) => !i.error);
-      for (const item of queue) {
-        const code = await send(item);
+      for (const first of queue) {
+        // The latest copy: it may have been changed, merged or dropped since this pass started
+        const item = useOutbox.getState().items.find((i) => i.clientId === first.clientId);
+        if (!item || item.error) continue;
+        let code: string | null;
+        setInFlight(item.clientId, true);
+        try {
+          code = await send(item);
+        } catch (e) {
+          // Unexpected (not a server answer): kept as it is and tried again on the next pass
+          logError(e, 'outbox.send', { kind: item.kind ?? 'create' });
+          break;
+        } finally {
+          setInFlight(item.clientId, false);
+        }
         if (code === 'network') break;
         touch(item);
         if (code === null) {
           if (!isExpenseItem(item)) keepInCache(qc, item as ChangeItem | NewTripItem);
-          // Only if it wasn't changed again while it was being sent (that change still has to go)
-          useOutbox.getState().remove(item.clientId, item.queuedAt);
+          // A new expense is settled by sendCreate. Anything else: done, unless it
+          // was changed again while it was being sent (that change still has to go)
+          if (!isCreate(item)) useOutbox.getState().remove(item.clientId, item.queuedAt);
+          continue;
+        }
+        // Deleted on the phone and refused by the server: nothing left to keep
+        if (isCreate(item) && item.cancelled) {
+          useOutbox.getState().remove(item.clientId);
           continue;
         }
         // An automatic fix the server refused (changed meanwhile): dropped, the next pass redoes it on fresh data

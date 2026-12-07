@@ -27,7 +27,12 @@ type Base = {
   error?: string;
 };
 
-export type CreateItem = Base & { kind?: 'create'; payload: SaveExpenseInput & { client_id: string } };
+/**
+ * `cancelled`: deleted on this phone while it was being sent, so the server may
+ * already have it. It is never shown; once the server's copy is known it is
+ * deleted there too (see settleCreate).
+ */
+export type CreateItem = Base & { kind?: 'create'; payload: SaveExpenseInput & { client_id: string }; cancelled?: boolean };
 /** `auto`: an automatic fix (the country pass), dropped quietly if the server refuses it; a later edit by hand replaces the flag. */
 export type UpdateItem = Base & { kind: 'update'; expenseId: string; expectedVersion: number; payload: SaveExpenseInput; auto?: boolean };
 /** `snapshot`: the expense as it was, so Recently deleted can list it before the server has the delete. */
@@ -87,6 +92,14 @@ export function expenseIdOf(item: OutboxItem): string | null {
 }
 export const newTripKey = (tripId: string) => `newtrip:${tripId}`;
 
+/** Queued changes being sent right now (by client id). Not saved: after a restart nothing is in flight. */
+const inFlight = new Set<string>();
+export function setInFlight(clientId: string, on: boolean) {
+  if (on) inFlight.add(clientId);
+  else inFlight.delete(clientId);
+}
+export const isInFlight = (clientId: string) => inFlight.has(clientId);
+
 type OutboxState = {
   items: OutboxItem[];
   add: (item: OutboxItem) => void;
@@ -103,6 +116,12 @@ type OutboxState = {
   /** Done with it. With `queuedAt`, only if it wasn't changed again since (that newer change still has to be sent). */
   remove: (clientId: string, queuedAt?: string) => void;
   fail: (clientId: string, error: string) => void;
+  /**
+   * A new expense the server now has (as `row`). Whatever happened to it on the
+   * phone while it was being sent follows it: deleted meanwhile, a delete is
+   * queued; changed meanwhile, the change is queued as an edit; otherwise it is done.
+   */
+  settleCreate: (clientId: string, sentAt: string, row: { id: string; version: number }) => void;
   /** Drops everything queued for this expense (it was deleted). */
   purgeExpense: (expenseId: string) => void;
   /** Edits and deletes refused earlier: tried once more (a conflict with the user's own change is now resolved when sent). */
@@ -124,11 +143,13 @@ export const useOutbox = create<OutboxState>()(
         }),
       queueDelete: (item) =>
         set((s) => {
-          // Never reached the server: dropping it from the phone is the whole delete
-          const created = s.items.some((i) => (!i.kind || i.kind === 'create') && i.clientId === item.expenseId);
+          const create = s.items.find((i) => (!i.kind || i.kind === 'create') && i.clientId === item.expenseId) as CreateItem | undefined;
           // Anything still queued for it (an edit, an Approve, a restore, an earlier delete, sent or refused) is superseded
           const rest = s.items.filter((i) => !(isExpenseItem(i) && expenseIdOf(i) === item.expenseId));
-          if (created) return { items: rest };
+          // Being sent right now: the server may get it, so it stays (hidden) until its server copy can be deleted
+          if (create && inFlight.has(create.clientId)) return { items: [...rest, { ...create, cancelled: true }] };
+          // Never reached the server: dropping it from the phone is the whole delete
+          if (create) return { items: rest };
           const edit = s.items.find((i) => i.clientId === editKey(item.expenseId)) as UpdateItem | undefined;
           const next: DeleteItem = { ...item, kind: 'delete', clientId: deleteKey(item.expenseId), expectedVersion: edit?.expectedVersion ?? item.expectedVersion };
           return { items: [...rest, next] };
@@ -164,6 +185,23 @@ export const useOutbox = create<OutboxState>()(
       remove: (clientId, queuedAt) =>
         set((s) => ({ items: s.items.filter((i) => i.clientId !== clientId || (queuedAt !== undefined && i.queuedAt !== queuedAt)) })),
       fail: (clientId, error) => set((s) => ({ items: s.items.map((i) => (i.clientId === clientId ? { ...i, error } : i)) })),
+      settleCreate: (clientId, sentAt, row) =>
+        set((s) => {
+          const cur = s.items.find((i) => i.clientId === clientId && (!i.kind || i.kind === 'create')) as CreateItem | undefined;
+          if (!cur) return s;
+          const others = s.items.filter((i) => i !== cur);
+          const common = { tripId: cur.tripId, createdBy: cur.createdBy, queuedAt: new Date().toISOString() };
+          if (cur.cancelled) {
+            const del: DeleteItem = { ...common, kind: 'delete', clientId: deleteKey(row.id), expenseId: row.id, expectedVersion: row.version };
+            return { items: [...others.filter((i) => i.clientId !== del.clientId), del] };
+          }
+          if (cur.queuedAt !== sentAt) {
+            const { client_id: _c, ...payload } = cur.payload;
+            const edit: UpdateItem = { ...common, kind: 'update', clientId: editKey(row.id), expenseId: row.id, expectedVersion: row.version, payload };
+            return { items: [...others.filter((i) => i.clientId !== edit.clientId), edit] };
+          }
+          return { items: others };
+        }),
     }),
     { name: 'travelspend-outbox', storage: createJSONStorage(persistStorage) },
   ),
